@@ -11,7 +11,7 @@ from __future__ import annotations
 import _models
 import pytest
 
-from lp2graph.interop import (
+from mp2graph.interop import (
     InteropError,
     from_gurobipy,
     from_pulp,
@@ -26,7 +26,7 @@ from lp2graph.interop import (
 
 
 def _default_solver():
-    from lp2graph.solve import default_solver
+    from mp2graph.solve import default_solver
 
     return default_solver()
 
@@ -88,7 +88,7 @@ def test_graph_to_gurobipy_code_executes_and_solves(known_model, genv):
 def test_gurobi_written_files_parse_back(genv, tmp_path):
     """Cross-check: Gurobi's own .lp/.mps writers -> our parsers -> CBC."""
     gp = pytest.importorskip("gurobipy")
-    from lp2graph.interop import from_lp_string, from_mps_string
+    from mp2graph.interop import from_lp_string, from_mps_string
 
     m = _native_gurobi_freight(gp, genv)
     m.update()
@@ -103,7 +103,7 @@ def test_gurobi_written_files_parse_back(genv, tmp_path):
 def test_our_mps_reads_back_into_gurobi(genv, tmp_path):
     """Cross-check the other way: our MPS writer -> Gurobi's reader."""
     gp = pytest.importorskip("gurobipy")
-    from lp2graph.interop import to_mps_string
+    from mp2graph.interop import to_mps_string
 
     f, optimum = _models.express_freight(), 44.0
     path = tmp_path / "ours.mps"
@@ -274,7 +274,7 @@ def test_pyomo_to_gurobi_chain(genv):
 
 def test_gurobi_to_jump_text_chain(genv):
     gp = pytest.importorskip("gurobipy")
-    from lp2graph.interop import from_jump, to_jump
+    from mp2graph.interop import from_jump, to_jump
 
     f = from_gurobipy(_native_gurobi_freight(gp, genv))
     julia = to_jump(f)

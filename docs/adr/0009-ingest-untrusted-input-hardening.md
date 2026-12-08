@@ -6,7 +6,7 @@
 ## Context
 
 The M1 ingestion front-end (`mining/ingest/dispatch.py`) is the boundary where
-`lp2graph` consumes **untrusted, externally-authored source artifacts**: the
+`mp2graph` consumes **untrusted, externally-authored source artifacts**: the
 Paper-1 corpus is mined from third-party GitHub repositories, so the `.tex` /
 `.py` / `.gms` / `.mod` / `.jl` files handed to `ingest()` are not written to
 our conventions and may be malformed, oddly encoded, or hostile.
@@ -67,5 +67,5 @@ tool that must be reproducible and auditable.
 ## Notes
 
 No drift from accepted ADRs 0001–0008. Relates to the M1 ingestion invariant
-(`mining/ingest/`, issue #38) and complements the reliability posture recorded
+(`mining/ingest/`, issue lp2graph#38) and complements the reliability posture recorded
 for the sibling repos (silent-drop elimination).

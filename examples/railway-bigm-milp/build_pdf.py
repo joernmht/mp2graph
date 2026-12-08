@@ -192,7 +192,7 @@ def footer(canvas, doc):
     canvas.saveState()
     canvas.setFont("Helvetica", 7.5)
     canvas.setFillColor(GREY)
-    canvas.drawString(MARGIN, 8 * mm, "lp2graph · examples/railway-bigm-milp · big-M MILP")
+    canvas.drawString(MARGIN, 8 * mm, "mp2graph · examples/railway-bigm-milp · big-M MILP")
     canvas.drawRightString(A4[0] - MARGIN, 8 * mm, "page %d" % doc.page)
     canvas.restoreState()
 

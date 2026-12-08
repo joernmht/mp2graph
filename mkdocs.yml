@@ -1,10 +1,10 @@
-site_name: lp2graph
+site_name: mp2graph
 site_description: Typed-graph representation of LP, MIP, and MILP formulations.
 # The mkdocs site is the technical level, served under /docs/;
 # the mobile landing page (docs/demo/index.html) owns the site root.
-site_url: https://lp2graph.joernmaurischat.de/docs/
-repo_url: https://github.com/joernmht/lp2graph
-repo_name: joernmht/lp2graph
+site_url: https://joernmht.github.io/mp2graph/docs/
+repo_url: https://github.com/joernmht/mp2graph
+repo_name: joernmht/mp2graph
 
 theme:
   name: material
@@ -37,7 +37,7 @@ validation:
 nav:
   - Home: index.md
   - Catalog: catalog.md
-  - "Demo (mobile)": https://lp2graph.joernmaurischat.de/
+  - "Demo (mobile)": https://joernmht.github.io/mp2graph/
   - "Corpus demo (Paper 1)": https://railpmining.joernmaurischat.de/
   - Data model: data-model.md
   - Views: views.md

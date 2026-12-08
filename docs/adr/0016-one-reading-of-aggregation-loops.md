@@ -14,7 +14,7 @@ that pairing three different ways:
 
 | consumer | reading | defect |
 |---|---|---|
-| `solve/grounder.py` | loop over the dummies the bindings use that the row leaves free; `operator_over` never read | `\sum_{i \in I, r \in R} dur_r` grounded to `\sum_r dur_r`, `\sum_{i \in I} 5` to `5` (issue #60) |
+| `solve/grounder.py` | loop over the dummies the bindings use that the row leaves free; `operator_over` never read | `\sum_{i \in I, r \in R} dur_r` grounded to `\sum_r dur_r`, `\sum_{i \in I} 5` to `5` (issue lp2graph#60) |
 | `views/ground.py` | loop over `operator_over`, scope keyed by **family**, bindings resolved by **dummy** | no summed term ever produced an edge; bindings collected into a dict keyed by family, so `y_{i,j}` over `I x I` reached `y[j,j]` |
 | `codec/latex.py` emitter | each family takes the first binding of that family | `\sum_{t \in T} x_{t-1}` printed as the unparseable `\sum_{t-1 \in T}`; `\sum_{j \in I} y_{i,j}` under `\forall i` printed as `\sum_{i \in I} y_{i,j}`; a summed constant printed without its binder |
 
@@ -31,7 +31,7 @@ grounder makes a mined model executable; both claims rest on these readings.
 
 ## Decision
 
-1. **One module, `lp2graph.core.scope`, owns the reading.** A family of
+1. **One module, `mp2graph.core.scope`, owns the reading.** A family of
    `operator_over` takes the first *free* dummy (one the row's quantifiers do
    not bind) whose slot family it is; a family no dummy matches is a loop the
    referent does not vary with, which repeats the summand once per element
@@ -56,7 +56,7 @@ grounder makes a mined model executable; both claims rest on these readings.
    lower-case name, suffixed `p` until it is unused in the row), so it never
    re-binds a quantifier's dummy.
 
-Issue #61 is decided alongside because it is the same kind of omission (a
+Issue lp2graph#61 is decided alongside because it is the same kind of omission (a
 model fact the graph did not carry): a quantifier's `where`-predicate is a
 `uses_parameter` edge of role `where` in the schema and hybrid views.
 

@@ -1,9 +1,9 @@
-# LP mining extensions (`lp2graph.mining`)
+# LP mining extensions (`mp2graph.mining`)
 
-The `lp2graph.mining` subpackage implements the modules the **LP Mining with
-LP2Graph** method needs on top of the deterministic core library. Each module
+The `mp2graph.mining` subpackage implements the modules the **LP Mining with
+MP2Graph** method needs on top of the deterministic core library. Each module
 maps to a tracked issue (M1–M6). Everything is deterministic: every frozen
-resource is versioned in `lp2graph.mining.versions` and the version strings are
+resource is versioned in `mp2graph.mining.versions` and the version strings are
 stamped into the records the pipeline emits, so two runs over the same inputs
 produce byte-identical artifacts and any resource change is a readable diff.
 

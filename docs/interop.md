@@ -1,6 +1,6 @@
 # Code ⇄ graph interop
 
-`lp2graph.interop` converts between solver/modeling languages and the
+`mp2graph.interop` converts between solver/modeling languages and the
 canonical `Formulation` — the typed graph's single source of truth.
 Because every importer and every exporter meets in the same canonical
 model, **any importer composes with any exporter**: `code → graph →
@@ -28,7 +28,7 @@ deterministic and a fixpoint under its own parser.
 ## Quick start
 
 ```python
-from lp2graph.interop import from_gurobipy, to_gams, to_pulp
+from mp2graph.interop import from_gurobipy, to_gams, to_pulp
 
 f = from_gurobipy(model)         # gurobipy.Model -> canonical Formulation
 print(to_gams(f))                # -> runnable scalar GAMS program
@@ -39,10 +39,10 @@ prob.solve()                     # solve it with CBC
 Or from the command line, routed by file extension:
 
 ```bash
-lp2graph convert model.lp model.gms          # LP file -> GAMS
-lp2graph convert model.gms model.py          # GAMS -> PuLP script (default)
-lp2graph convert model.mps model.py --python-api gurobipy
-lp2graph convert model.json model.jl --instance data.json   # template -> JuMP
+mp2graph convert model.lp model.gms          # LP file -> GAMS
+mp2graph convert model.gms model.py          # GAMS -> PuLP script (default)
+mp2graph convert model.mps model.py --python-api gurobipy
+mp2graph convert model.json model.jl --instance data.json   # template -> JuMP
 ```
 
 ## Two levels of model, one hub
@@ -50,7 +50,7 @@ lp2graph convert model.json model.jl --instance data.json   # template -> JuMP
 Importers return **flat** formulations: scalar variables, unquantified
 constraints, numeric coefficients — exactly what a built solver model
 contains. Flat formulations ground directly (no dependencies) and solve
-via `lp2graph.solve`.
+via `mp2graph.solve`.
 
 Exporters accept flat formulations as-is and **template-level**
 formulations (index families, quantifiers, `sum` terms, parameter
@@ -75,7 +75,7 @@ back onto it.
 - GAMS/AMPL/JuMP parsing covers the *scalar linear* subset (the shape
   the emitters write, plus common hand-written variants). Set-indexed
   source models are honestly rejected, not partially parsed.
-- `lp2graph.interop.from_pyomo` is the coefficient-faithful, solvable
+- `mp2graph.interop.from_pyomo` is the coefficient-faithful, solvable
   importer; the structural M1a importer
-  `lp2graph.mining.ingest.from_pyomo` (template shell, no coefficients)
+  `mp2graph.mining.ingest.from_pyomo` (template shell, no coefficients)
   still exists for mining statistics.

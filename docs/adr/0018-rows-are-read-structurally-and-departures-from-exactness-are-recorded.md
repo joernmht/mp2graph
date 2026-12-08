@@ -107,7 +107,7 @@ ratio parameter", "bind each index over its own family").
    is recorded as widening.
 
 10. **`distribute_param` no longer fires behind a sign or a factor** (issue
-   #67): `- M (1 - x)` became `- M - M x`. The structural reader handles those
+   lp2graph#67): `- M (1 - x)` became `- M - M x`. The structural reader handles those
    rows exactly.
 
 11. **A case distinction of constants is data** (`rewrite-2026.11.1`). The

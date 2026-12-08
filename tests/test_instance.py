@@ -1,10 +1,10 @@
-"""Tests for instance data access (``lp2graph.solve.instance``)."""
+"""Tests for instance data access (``mp2graph.solve.instance``)."""
 
 from __future__ import annotations
 
 import pytest
 
-from lp2graph.solve.instance import Instance, lookup
+from mp2graph.solve.instance import Instance, lookup
 
 
 def test_lookup_reads_json_style_string_keys() -> None:

@@ -1,10 +1,10 @@
 # Data model
 
-`lp2graph` represents an optimization formulation as a structured JSON
+`mp2graph` represents an optimization formulation as a structured JSON
 document validated against
-[`schema/canonical.schema.json`](https://github.com/joernmht/lp2graph/blob/main/schema/canonical.schema.json)
+[`schema/canonical.schema.json`](https://github.com/joernmht/mp2graph/blob/main/schema/canonical.schema.json)
 and mirrored by the pydantic types in
-[`lp2graph.core.model`](https://github.com/joernmht/lp2graph/blob/main/src/lp2graph/core/model.py).
+[`mp2graph.core.model`](https://github.com/joernmht/mp2graph/blob/main/src/mp2graph/core/model.py).
 
 ## Top-level structure
 
@@ -148,7 +148,7 @@ in the schema view.
 
 Two-phase: **JSON Schema** for the document shape (handled by
 `jsonschema`), then **semantic validation** (handled by
-`lp2graph.core.validate`) for cross-cutting invariants:
+`mp2graph.core.validate`) for cross-cutting invariants:
 
 - Every index, parameter, and variable name referenced is declared.
 - Every binding covers exactly the referenced template's shape.

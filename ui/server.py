@@ -1,7 +1,7 @@
-"""lp2graph demo UI — a lean translation front-end.
+"""mp2graph demo UI — a lean translation front-end.
 
 This server is a thin, self-contained wrapper around the *existing*
-``lp2graph`` library. It does not modify or depend on anything being
+``mp2graph`` library. It does not modify or depend on anything being
 installed: it adds the sibling ``src/`` directory to ``sys.path`` and
 imports the public API directly, so the core repository stays untouched.
 
@@ -41,13 +41,13 @@ SRC = REPO_ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from lp2graph import __version__ as LP2GRAPH_VERSION  # noqa: E402
-from lp2graph.core.loader import loads  # noqa: E402
-from lp2graph.core.validate import ValidationError  # noqa: E402
-from lp2graph.metrics.flags import presence_flags  # noqa: E402
-from lp2graph.metrics.structural import structural_summary  # noqa: E402
-from lp2graph.render.svg import render_svg  # noqa: E402
-from lp2graph.views import ground, hybrid, schema  # noqa: E402
+from mp2graph import __version__ as LP2GRAPH_VERSION  # noqa: E402
+from mp2graph.core.loader import loads  # noqa: E402
+from mp2graph.core.validate import ValidationError  # noqa: E402
+from mp2graph.metrics.flags import presence_flags  # noqa: E402
+from mp2graph.metrics.structural import structural_summary  # noqa: E402
+from mp2graph.render.svg import render_svg  # noqa: E402
+from mp2graph.views import ground, hybrid, schema  # noqa: E402
 
 from fastapi import Depends, FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
@@ -70,7 +70,7 @@ CONT_DOMAINS = {"continuous", "non_negative"}
 # named in ``LP2GRAPH_API_KEYS_FILE`` — the data endpoints require a valid key.
 # A caller may present it as the ``X-API-Key`` header, an
 # ``Authorization: Bearer <key>`` header, a ``?key=`` query parameter, or a
-# ``lp2graph_key`` cookie (the browser UI uses the header).
+# ``mp2graph_key`` cookie (the browser UI uses the header).
 def _load_api_keys() -> set[str]:
     raw = os.environ.get("LP2GRAPH_API_KEYS", "")
     key_file = os.environ.get("LP2GRAPH_API_KEYS_FILE")
@@ -96,7 +96,7 @@ def _presented_key(request: Request) -> str | None:
     query = request.query_params.get("key")
     if query:
         return query.strip()
-    cookie = request.cookies.get("lp2graph_key")
+    cookie = request.cookies.get("mp2graph_key")
     if cookie:
         return cookie.strip()
     return None
@@ -117,7 +117,7 @@ def require_key(request: Request) -> None:
     raise HTTPException(status_code=401, detail="Missing or invalid API key.")
 
 
-app = FastAPI(title="lp2graph translation demo", version=LP2GRAPH_VERSION)
+app = FastAPI(title="mp2graph translation demo", version=LP2GRAPH_VERSION)
 
 # Optional CORS — only when you call the API from another origin (an embedded
 # graph on your main site). Set LP2GRAPH_CORS_ORIGINS to a comma-separated
@@ -344,7 +344,7 @@ def index() -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "lp2graph": LP2GRAPH_VERSION}
+    return {"ok": True, "mp2graph": LP2GRAPH_VERSION}
 
 
 @app.get("/api/auth/check")
@@ -357,7 +357,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="lp2graph translation demo UI")
+    parser = argparse.ArgumentParser(description="mp2graph translation demo UI")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--reload", action="store_true", help="auto-reload (dev)")
@@ -365,7 +365,7 @@ def main() -> None:
 
     import uvicorn
 
-    print(f"lp2graph {LP2GRAPH_VERSION} — demo UI at http://{args.host}:{args.port}")
+    print(f"mp2graph {LP2GRAPH_VERSION} — demo UI at http://{args.host}:{args.port}")
     if AUTH_REQUIRED:
         print(f"auth: API key REQUIRED ({len(API_KEYS)} key(s) loaded)")
     else:

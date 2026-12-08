@@ -15,12 +15,12 @@ import sys
 
 import pytest
 
-from lp2graph._optional import _EXTRA_FOR, require
+from mp2graph._optional import _EXTRA_FOR, require
 
 
 def _flat() -> object:
     """A tiny flat formulation the exporters can be handed."""
-    from lp2graph import load
+    from mp2graph import load
 
     return load("formulations/constraints/lp_1_1_fixed_sequence.json")
 
@@ -44,7 +44,7 @@ def test_require_names_the_extra(monkeypatch: pytest.MonkeyPatch, module: str) -
     msg = str(exc.value)
     assert "some_feature" in msg
     assert module in msg
-    assert f"lp2graph[{_EXTRA_FOR[module]}]" in msg
+    assert f"mp2graph[{_EXTRA_FOR[module]}]" in msg
 
 
 def test_require_returns_the_module() -> None:
@@ -71,12 +71,12 @@ def test_extras_map_matches_pyproject() -> None:
 #: (dependency, module path, entry point, "needs a formulation argument?").
 #: Every public interop entry point that drives an optional backend.
 _INTEROP_ENTRYPOINTS = [
-    ("gurobipy", "lp2graph.interop.gurobi", "from_gurobipy", False),
-    ("gurobipy", "lp2graph.interop.gurobi", "to_gurobipy", True),
-    ("pulp", "lp2graph.interop.pulp_io", "from_pulp", False),
-    ("pulp", "lp2graph.interop.pulp_io", "to_pulp", True),
-    ("pyomo", "lp2graph.interop.pyomo_io", "from_pyomo", False),
-    ("pyomo", "lp2graph.interop.pyomo_io", "to_pyomo", True),
+    ("gurobipy", "mp2graph.interop.gurobi", "from_gurobipy", False),
+    ("gurobipy", "mp2graph.interop.gurobi", "to_gurobipy", True),
+    ("pulp", "mp2graph.interop.pulp_io", "from_pulp", False),
+    ("pulp", "mp2graph.interop.pulp_io", "to_pulp", True),
+    ("pyomo", "mp2graph.interop.pyomo_io", "from_pyomo", False),
+    ("pyomo", "mp2graph.interop.pyomo_io", "to_pyomo", True),
 ]
 
 
@@ -99,7 +99,7 @@ def test_interop_entrypoints_name_their_extra(
     with pytest.raises(ImportError) as exc:
         entry(arg)
     message = str(exc.value)
-    assert re.search(rf"lp2graph\[{_EXTRA_FOR[module]}\]", message), message
+    assert re.search(rf"mp2graph\[{_EXTRA_FOR[module]}\]", message), message
     assert func in message
 
 
@@ -124,7 +124,7 @@ def test_all_extra_resolves_on_every_supported_python() -> None:
     distribution takes the whole extra down, so a user asking for `[all]`
     to get networkx + pyomo + a solver gets *none* of them. `dgl` was such
     a member -- no cp313 wheel in any 2.x release and no sdist -- which
-    made `pip install "lp2graph[all]"` fail outright on Python 3.13.
+    made `pip install "mp2graph[all]"` fail outright on Python 3.13.
 
     Members needing an environment marker therefore stay out of `all` and
     are installed via their own extra.

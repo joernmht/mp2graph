@@ -5,7 +5,7 @@ Every row here is synthetic (invented symbols and sets), as in test_free_letters
 
 from __future__ import annotations
 
-from lp2graph.mining.ingest import IngestionResult, ingest_latex, normalize_latex
+from mp2graph.mining.ingest import IngestionResult, ingest_latex, normalize_latex
 
 _HEADER = """%@ meta id=kept family=milp schema=0.1.0
 %@ name :: Restrictions

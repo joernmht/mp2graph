@@ -30,7 +30,7 @@ jobs:
       - name: Format check
         run: ruff format --check src tests
       - name: Type check
-        run: mypy src/lp2graph
+        run: mypy src/mp2graph
 
   test:
     name: ${{ matrix.os }} / py${{ matrix.python }}
@@ -50,13 +50,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
       - name: Test
-        run: pytest --cov=lp2graph --cov-report=term-missing
+        run: pytest --cov=mp2graph --cov-report=term-missing
       - name: Schema validation
-        run: python -m lp2graph.cli validate formulations/constraints/lp_1_1_fixed_sequence.json
+        run: python -m mp2graph.cli validate formulations/constraints/lp_1_1_fixed_sequence.json
 
   # The canonical JSON Schema is the published contract of the interchange
   # format, and v0.3.0 shipped a wheel containing no data files at all --
-  # `pip install lp2graph` gave users the reader but not the specification.
+  # `pip install mp2graph` gave users the reader but not the specification.
   # Assert against a real built wheel, because the packaging config is the
   # only thing keeping it in (ADR-0013).
   wheel:
@@ -77,14 +77,14 @@ jobs:
           import glob, zipfile
           whl = glob.glob("dist/*.whl")[0]
           names = zipfile.ZipFile(whl).namelist()
-          target = "lp2graph/schema/canonical.schema.json"
+          target = "mp2graph/schema/canonical.schema.json"
           assert target in names, f"{target} missing from {whl}: {names}"
           print(f"ok: {target} present in {whl}")
           EOF
           pip install "$(ls dist/*.whl)"
           cd /tmp && python -c "
-          import lp2graph, jsonschema
-          s = lp2graph.canonical_schema()
+          import mp2graph, jsonschema
+          s = mp2graph.canonical_schema()
           jsonschema.Draft202012Validator.check_schema(s)
           print('ok: canonical_schema() resolves from the installed wheel:', s['\$id'])
           "

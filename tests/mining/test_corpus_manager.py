@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
-from lp2graph.core.model import Formulation
-from lp2graph.mining.corpusmgr import (
+from mp2graph import load
+from mp2graph.core.model import Formulation
+from mp2graph.mining.corpusmgr import (
     CorpusManager,
     CorpusManifest,
     ProvenanceRecord,

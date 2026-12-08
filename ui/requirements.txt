@@ -1,6 +1,6 @@
-# lp2graph demo UI — runtime dependencies.
-# The UI imports lp2graph straight from ../src, so the only extras are the
-# web server. lp2graph's own deps (pydantic, jsonschema) come along because
+# mp2graph demo UI — runtime dependencies.
+# The UI imports mp2graph straight from ../src, so the only extras are the
+# web server. mp2graph's own deps (pydantic, jsonschema) come along because
 # they are required to import the library.
 fastapi>=0.110
 uvicorn[standard]>=0.27

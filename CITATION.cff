@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-title: lp2graph
+title: mp2graph
 message: "If you use this software, please cite it as below."
 type: software
 authors:
-  - name: "lp2graph contributors"
-url: "https://github.com/joernmht/lp2graph"
-repository-code: "https://github.com/joernmht/lp2graph"
+  - name: "mp2graph contributors"
+url: "https://github.com/joernmht/mp2graph"
+repository-code: "https://github.com/joernmht/mp2graph"
 license: Apache-2.0
 version: 0.1.0
 date-released: "2026-05-03"
@@ -24,7 +24,7 @@ references:
   - type: software
     title: raiLPminerExperimentation
     authors:
-      - name: "Joern Methner"
+      - name: "Jörn Maurischat"
     url: "https://github.com/joernmht/raiLPminerExperimentation"
     license: MIT
     notes: >-

@@ -1,4 +1,4 @@
-# How to open the lp2graph demo UI — beginner's guide
+# How to open the mp2graph demo UI — beginner's guide
 
 A calm, copy-paste walkthrough for testing the demo tomorrow. No prior
 networking knowledge assumed. Read the **Big picture** once, then just follow
@@ -44,14 +44,14 @@ to the server. Encrypted, private, no firewall changes, no extra key.
 In your normal SSH session to the server, run:
 
 ```bash
-cd ~/lp2graph/ui
+cd ~/mp2graph/ui
 python3 server.py
 ```
 
 You'll see something like:
 
 ```
-lp2graph 0.3.0 — demo UI at http://127.0.0.1:8000
+mp2graph 0.3.0 — demo UI at http://127.0.0.1:8000
 INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 ```
 
@@ -61,10 +61,10 @@ Leave this terminal open — the server runs here. (To stop it later: press
 > Prefer it to keep running even if you close the terminal? Start it detached
 > instead:
 > ```bash
-> cd ~/lp2graph/ui
-> nohup python3 server.py > /tmp/lp2graph_ui.log 2>&1 &
+> cd ~/mp2graph/ui
+> nohup python3 server.py > /tmp/mp2graph_ui.log 2>&1 &
 > ```
-> Watch it with `tail -f /tmp/lp2graph_ui.log`, stop it with `pkill -f server.py`.
+> Watch it with `tail -f /tmp/mp2graph_ui.log`, stop it with `pkill -f server.py`.
 
 ### Step 2 — Open the tunnel from your laptop
 
@@ -135,7 +135,7 @@ second SSH window, you can add the tunnel to your **current** session:
 | Symptom | Cause | Fix |
 |---|---|---|
 | Browser: "can't connect to localhost:8000" | Tunnel (Step 2) isn't running | Make sure the `ssh -L ...` window is open and logged in |
-| Browser connects but page is blank/errors | Server (Step 1) isn't running | Start it; check `tail -f /tmp/lp2graph_ui.log` |
+| Browser connects but page is blank/errors | Server (Step 1) isn't running | Start it; check `tail -f /tmp/mp2graph_ui.log` |
 | `bind: Address already in use` when starting server | An old server is still running | `pkill -f server.py`, then start again — or use another port: `python3 server.py --port 8010` (and match it in the tunnel: `-L 8010:localhost:8010`) |
 | `channel ... open failed: connect failed` in the SSH window | Tunnel is up but server isn't listening | Start the server first, then it'll work — no need to reopen the tunnel |
 | `ssh: Permission denied (publickey)` | Wrong/missing key in Step 2 | Use the exact command/key you normally log in with, just add `-L ...` |
@@ -144,7 +144,7 @@ second SSH window, you can add the tunnel to your **current** session:
 Quick server health check (run on the **server**, any time):
 ```bash
 curl -s http://127.0.0.1:8000/api/health
-# -> {"ok":true,"lp2graph":"0.3.0"}
+# -> {"ok":true,"mp2graph":"0.3.0"}
 ```
 
 ---
@@ -153,11 +153,11 @@ curl -s http://127.0.0.1:8000/api/health
 
 ```bash
 # ON THE SERVER — start (foreground, Ctrl+C to stop):
-cd ~/lp2graph/ui && python3 server.py
+cd ~/mp2graph/ui && python3 server.py
 
 # ON THE SERVER — start (background):
-cd ~/lp2graph/ui && nohup python3 server.py > /tmp/lp2graph_ui.log 2>&1 &
-tail -f /tmp/lp2graph_ui.log     # watch
+cd ~/mp2graph/ui && nohup python3 server.py > /tmp/mp2graph_ui.log 2>&1 &
+tail -f /tmp/mp2graph_ui.log     # watch
 pkill -f server.py               # stop
 
 # ON YOUR LAPTOP — tunnel + login in one go:

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from lp2graph import load
-from lp2graph.views import ground, hybrid, schema
+from mp2graph import load
+from mp2graph.views import ground, hybrid, schema
 
 
 def main() -> None:

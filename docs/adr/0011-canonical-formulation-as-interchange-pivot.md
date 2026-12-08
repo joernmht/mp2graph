@@ -5,10 +5,10 @@
 
 ## Context
 
-`lp2graph.interop` (≈2650 LOC, the largest subpackage after `mining`) reads
+`mp2graph.interop` (≈2650 LOC, the largest subpackage after `mining`) reads
 and writes seven textual modelling formats — canonical JSON, canonical LaTeX,
 CPLEX/Gurobi LP, MPS, GAMS, AMPL, JuMP — plus three live solver object APIs
-(gurobipy, PuLP, Pyomo). The `lp2graph convert` subcommand exposes this as
+(gurobipy, PuLP, Pyomo). The `mp2graph convert` subcommand exposes this as
 "code ⇄ graph ⇄ code between modeling languages".
 
 Ten formats that could each convert to the others directly would need up to
@@ -41,7 +41,7 @@ round trip cannot smuggle in ordering or precision differences.
 
 ## Rationale
 
-- **Replaceability.** A user can adopt lp2graph as a drop-in for a
+- **Replaceability.** A user can adopt mp2graph as a drop-in for a
   format-specific tool and keep their existing pipeline: the round trip
   through the pivot is lossless for anything the schema can express, and
   loudly lossy (an `InteropError`) for anything it cannot.
@@ -61,7 +61,7 @@ round trip cannot smuggle in ordering or precision differences.
   strictly need. Accepted: the uniformity is worth more than the shortcut.
 - Exporting a *template-level* formulation needs an `Instance` to ground it;
   the CLI therefore requires `--instance` for those targets.
-- Each new format must be registered in `lp2graph.formats` (ADR-0012), not in
+- Each new format must be registered in `mp2graph.formats` (ADR-0012), not in
   a private table belonging to the new reader.
 
 ## Alternatives considered

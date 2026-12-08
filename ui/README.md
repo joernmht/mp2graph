@@ -1,4 +1,4 @@
-# lp2graph · translation demo UI
+# mp2graph · translation demo UI
 
 A lean, self-contained web UI to **show the translation feature live**: paste
 a MILP formulation on the left, watch the generated typed graph appear in the
@@ -8,7 +8,7 @@ metrics on the right.
 Built to be pretty for a talk *and* trivial to drop onto a self-hosted site.
 
 ```
-┌──────────── lp2graph · formulation → typed graph ─────────  [family: MILP] ┐
+┌──────────── mp2graph · formulation → typed graph ─────────  [family: MILP] ┐
 │  INPUT            │            GENERATED GRAPH            │     DETAILS     │
 │  ┌─────────────┐  │   ┌───────────────────────────────┐  │  family / size  │
 │  │ JSON editor │  │   │   ●──────■   (the SVG, hero)   │  │  metrics        │
@@ -22,13 +22,13 @@ Built to be pretty for a talk *and* trivial to drop onto a self-hosted site.
 ## Run it (≈30 seconds)
 
 ```bash
-cd lp2graph/ui
-pip install -r requirements.txt        # fastapi + uvicorn (+ lp2graph's own deps)
+cd mp2graph/ui
+pip install -r requirements.txt        # fastapi + uvicorn (+ mp2graph's own deps)
 python server.py                       # → http://127.0.0.1:8000
 ```
 
 That's it — it opens warm with the Big-M MILP already translated. No build
-step, no install of `lp2graph` itself: the server imports the library straight
+step, no install of `mp2graph` itself: the server imports the library straight
 from `../src`, so **the core repo is never touched**.
 
 Other ways to launch:
@@ -41,7 +41,7 @@ python server.py --reload              # dev auto-reload
 
 ## What it does
 
-* **Input** — a canonical formulation as JSON (the format `lp2graph` already
+* **Input** — a canonical formulation as JSON (the format `mp2graph` already
   loads). A dropdown loads every bundled `formulations/*.json` example.
 * **Translate** — `POST /api/translate` derives the chosen view
   (schema / hybrid / ground), renders the library's own SVG, and computes the
@@ -70,8 +70,8 @@ The whole thing is a standard ASGI app, so:
 
 * **Reverse proxy** — point nginx/Caddy at `uvicorn server:app` (e.g.
   `uvicorn server:app --host 127.0.0.1 --port 8000` behind your TLS proxy).
-* **Mount under a path** — if you serve it at `example.org/lp2graph/`, set a
-  `root_path` (`uvicorn ... --root-path /lp2graph`) and the relative
+* **Mount under a path** — if you serve it at `example.org/mp2graph/`, set a
+  `root_path` (`uvicorn ... --root-path /mp2graph`) and the relative
   `/static`, `/api/...` URLs keep working.
 * **Embed only the graph** — every translation is one JSON POST returning an
   inline `<svg>`; you can call `/api/translate` from any existing front-end
@@ -84,7 +84,7 @@ The whole thing is a standard ASGI app, so:
 ## Decisions I made overnight (documented as asked)
 
 1. **Input format is the canonical JSON formulation**, not raw LP/MPS or
-   solver code. Reason: that *is* `lp2graph`'s translation feature
+   solver code. Reason: that *is* `mp2graph`'s translation feature
    (formulation → typed graph), and the repo ships no LP-text parser. Writing
    one overnight would have meant touching core / inventing a parser — out of
    scope for "don't change core files." The editor takes the same JSON the
@@ -95,7 +95,7 @@ The whole thing is a standard ASGI app, so:
    needs full control over HTML/CSS, which the dashboard frameworks fight. A
    tiny FastAPI app + static page is the cleanest self-host target and the
    easiest to embed.
-3. **No install of `lp2graph`** — the server injects `../src` onto
+3. **No install of `mp2graph`** — the server injects `../src` onto
    `sys.path`. The core stays pristine; nothing new appears outside `ui/`.
 4. **"Deterministically find out which it is"** → interpreted as detecting the
    LP/MIP/MILP **family** from variable domains (textbook rule above), shown
@@ -130,4 +130,4 @@ ui/
 | GET    | `/`               | the UI                                     |
 | GET    | `/api/examples`   | bundled formulation catalog                |
 | POST   | `/api/translate`  | `{source, view, cards}` → `{svg, family, metrics, meta}` |
-| GET    | `/api/health`     | liveness + lp2graph version                |
+| GET    | `/api/health`     | liveness + mp2graph version                |

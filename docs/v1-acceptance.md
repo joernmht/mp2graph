@@ -1,6 +1,6 @@
 # v1.0 acceptance criteria
 
-`lp2graph` reaches v1.0 when every box below is checked. v0.1 ships
+`mp2graph` reaches v1.0 when every box below is checked. v0.1 ships
 the foundation; the items here are explicit so contributors and users
 can see how far the project has to go.
 
@@ -15,7 +15,7 @@ can see how far the project has to go.
 
 ## Tests
 
-- [ ] 100 % branch coverage on `lp2graph.core/`.
+- [ ] 100 % branch coverage on `mp2graph.core/`.
 - [ ] Snapshot (golden) tests for every render output and every
       structural metric on every catalog formulation.
 - [ ] Fuzz tests on the schema validator: random documents that
@@ -57,7 +57,7 @@ can see how far the project has to go.
       3.13.
 - [ ] Schema versioning policy documented and tested with at least
       one migration scenario.
-- [ ] `pip install lp2graph[all]` succeeds in a fresh environment.
+- [ ] `pip install mp2graph[all]` succeeds in a fresh environment.
 - [ ] PyPI release pipeline triggered automatically on tag.
 
 ## Open questions resolved

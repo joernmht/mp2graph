@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lp2graph import load
-from lp2graph.render.svg import render_html, render_svg
-from lp2graph.views import hybrid, schema
+from mp2graph import load
+from mp2graph.render.svg import render_html, render_svg
+from mp2graph.views import hybrid, schema
 
 
 def test_render_svg_produces_well_formed_svg() -> None:

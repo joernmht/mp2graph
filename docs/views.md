@@ -5,7 +5,7 @@ pure function: same input, same output, every time.
 
 ## Schema view
 
-`lp2graph.views.schema(f) -> Graph`
+`mp2graph.views.schema(f) -> Graph`
 
 The topology of the formulation. Nodes:
 
@@ -38,7 +38,7 @@ template skeleton produces the same schema graph.
 
 ## Hybrid view
 
-`lp2graph.views.hybrid(f) -> Graph`
+`mp2graph.views.hybrid(f) -> Graph`
 
 Schema view enriched with per-binding offset, sign, and modulo labels.
 Each constraint-to-variable edge carries an `offsets` data field:
@@ -56,7 +56,7 @@ most informative at template scale.
 
 ## Ground view
 
-`lp2graph.views.ground(f, cardinalities) -> Graph`
+`mp2graph.views.ground(f, cardinalities) -> Graph`
 
 Materializes every variable instance and constraint instance for the
 supplied cardinalities (one positive integer per declared index).
@@ -74,7 +74,7 @@ Applies degeneracy filters:
 Bindings resolve by slot position, so `y_{i,j}` over `I x I` reaches
 `y[i,j]`, never the diagonal. Aggregated terms (`sum`, and `abs` over
 the indices its bindings leave free) expand over the same loops the
-solver back-end grounds with (`lp2graph.core.scope.aggregation_loops`,
+solver back-end grounds with (`mp2graph.core.scope.aggregation_loops`,
 ADR-0016): one edge per instance variable a summand reaches, and a
 summand that recurs (a summed family the referent does not vary with,
 or a cyclic wrap onto the same instance) is one edge whose
@@ -83,7 +83,7 @@ or a cyclic wrap onto the same instance) is one edge whose
 Ground views are *expensive* at large cardinalities. Use sparingly and
 at small sizes (typically 3 ≤ cardinality ≤ 8) for visual purposes;
 for GNN training, ground at the cardinalities your downstream pipeline
-needs and feed into PyG via `lp2graph.export.to_pyg`.
+needs and feed into PyG via `mp2graph.export.to_pyg`.
 
 ## When to use which
 

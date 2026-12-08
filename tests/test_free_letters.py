@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph.core.scope import aggregation_loops
-from lp2graph.mining.ingest import ingest_latex, normalize_latex
-from lp2graph.mining.ingest.result import IngestionResult
+from mp2graph.core.scope import aggregation_loops
+from mp2graph.mining.ingest import ingest_latex, normalize_latex
+from mp2graph.mining.ingest.result import IngestionResult
 
 _HEADER = r"""%@ meta id=free family=milp schema=0.1.0
 %@ name :: free letters
@@ -159,7 +159,7 @@ def test_a_spaced_label_word_is_a_label_and_not_three_letters() -> None:
 
 def test_the_completed_row_has_instances_and_the_free_one_had_none() -> None:
     pytest.importorskip("pulp")  # the grounder is behind the optional solver extra
-    from lp2graph.solve.grounder import Instance, to_lp_string
+    from mp2graph.solve.grounder import Instance, to_lp_string
 
     inst = Instance(
         cardinalities={"N": 2, "F": 2, "W": 3},

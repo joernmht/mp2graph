@@ -1,16 +1,16 @@
-"""End-to-end tests for ``lp2graph convert`` (code -> graph -> code)."""
+"""End-to-end tests for ``mp2graph convert`` (code -> graph -> code)."""
 
 from __future__ import annotations
 
 import _models
 import pytest
 
-from lp2graph.cli import main
-from lp2graph.interop import from_lp_string, to_lp_string
+from mp2graph.cli import main
+from mp2graph.interop import from_lp_string, to_lp_string
 
 
 def _default_solver():
-    from lp2graph.solve import default_solver
+    from mp2graph.solve import default_solver
 
     return default_solver()
 
@@ -57,7 +57,7 @@ def test_convert_to_python_script_compiles(tmp_path, api):
 def test_convert_pulp_script_runs_to_optimum(tmp_path):
     pulp = pytest.importorskip("pulp")
     src = tmp_path / "m.mod"
-    from lp2graph.interop import to_ampl
+    from mp2graph.interop import to_ampl
 
     src.write_text(to_ampl(_models.express_freight()), encoding="utf-8")
     dst = tmp_path / "m.py"

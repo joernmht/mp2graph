@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f7f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#00103a" media="(prefers-color-scheme: dark)">
-<title>LP2Graph — from formulas to typed graphs</title>
+<title>MP2Graph — from formulas to typed graphs</title>
 <meta name="description" content="Why represent LP/MILP formulations as typed graphs — a clickable example, install &amp; usage, and honest limitations. TU Dresden, Chair of Railway Operations.">
 <style>
   /* TUD Chair of Railway Operations — mobile design system (tud-mobile skill). */
@@ -146,10 +146,10 @@
   <div class="brandlogo" aria-label="TUD — Chair of Railway Operations">
     <svg viewBox="0 0 1014 321" xmlns="http://www.w3.org/2000/svg" role="img"><g transform="translate(-1485 -585)"><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="700" font-size="83" transform="matrix(1 0 0 1 1728.92 690)">TUD | Chair</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1728.92 763)">o</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1774.75 763)">f</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1820.59 763)">Railway </text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1728.92 837)">Operations</text><path d="M1600.51 630 1693 630 1693 722.49 1670.62 744.874 1670.62 674.888 1670.62 674.888 1670.62 651.685 1670.62 651.685 1647.41 651.685 1612.6 651.685 1589.4 674.876 1589.4 674.888 1647.41 674.888 1647.41 768.077 1577.49 838 1577.49 745.511 1485 745.511 1508.77 721.74 1601.01 721.74 1601.01 779.747 1601.02 779.747 1624.21 756.556 1624.21 721.74 1624.21 698.536 1624.21 698.536 1601.01 698.536 1601.01 698.536 1531.97 698.536Z" fill="#00008C" fill-rule="evenodd"/><path d="M1485 628 1554 628 1530.99 651.345 1508.01 651.345 1508.01 674.655 1485 698Z" fill="#C00000" fill-rule="evenodd"/><path d="M1485 768 1508.01 768 1508.01 813.988 1554 813.988 1554 837 1485 837Z" fill="#C00000" fill-rule="evenodd"/><path d="M1694 768 1694 837 1624 837 1647.32 814.012 1670.65 814.012 1670.65 791.012Z" fill="#C00000" fill-rule="evenodd"/></g></svg>
   </div>
-  <div class="eyebrow">TU Dresden · LP2Graph</div>
+  <div class="eyebrow">TU Dresden · MP2Graph</div>
   <h1>From formulas to typed graphs</h1>
-  <div class="sub">LP2Graph turns LP / MIP / MILP formulations into <b>deterministic typed graphs</b> — so optimization models become data you can compare, measure, mine and learn from.</div>
-  <div class="pill"><span class="dot"></span><span><b>pip install lp2graph</b> · Apache-2.0 · deterministic by design</span></div>
+  <div class="sub">MP2Graph turns LP / MIP / MILP formulations into <b>deterministic typed graphs</b> — so optimization models become data you can compare, measure, mine and learn from.</div>
+  <div class="pill"><span class="dot"></span><span><b>pip install mp2graph</b> · Apache-2.0 · deterministic by design</span></div>
 </header>
 
 <h2>The idea in one pipeline</h2>
@@ -164,7 +164,7 @@
 </div>
 
 <h2>Try it — tap the graph</h2>
-<p class="lead">This is a <b>real LP2Graph output</b>: the <code style="font-size:12px">schema</code> view of the PESP cyclic-timetabling MILP from the library's catalog (10 nodes, 20 typed edges), exactly as <code style="font-size:12px">lp2graph.views.schema()</code> derives it. Tap any node.</p>
+<p class="lead">This is a <b>real MP2Graph output</b>: the <code style="font-size:12px">schema</code> view of the PESP cyclic-timetabling MILP from the library's catalog (10 nodes, 20 typed edges), exactly as <code style="font-size:12px">mp2graph.views.schema()</code> derives it. Tap any node.</p>
 <div class="gwrap">
   <svg id="g" viewBox="0 0 360 330" role="img" aria-label="Typed graph of the PESP formulation"></svg>
   <div class="legend">
@@ -195,17 +195,17 @@
 
 <h2>Install &amp; use</h2>
 <pre><span class="c"># core is just pydantic + jsonschema</span>
-pip install lp2graph
+pip install mp2graph
 <span class="c"># extras: [networkx] [pyg] [all] …</span></pre>
-<pre><span class="k">from</span> lp2graph <span class="k">import</span> load
-<span class="k">from</span> lp2graph.views <span class="k">import</span> schema, hybrid, ground
-<span class="k">from</span> lp2graph.metrics.structural <span class="k">import</span> structural_summary
+<pre><span class="k">from</span> mp2graph <span class="k">import</span> load
+<span class="k">from</span> mp2graph.views <span class="k">import</span> schema, hybrid, ground
+<span class="k">from</span> mp2graph.metrics.structural <span class="k">import</span> structural_summary
 
 f = load(<span class="s">"formulations/constraints/mip_2_8_pesp.json"</span>)
 g = schema(f)                      <span class="c"># ← the graph you tapped above</span>
 print(structural_summary(g)[<span class="s">"graph_diameter"</span>].value)
 open(<span class="s">"pesp.svg"</span>,<span class="s">"w"</span>).write(render_svg(hybrid(f)))</pre>
-<p class="lead">Full docs, data model and the formulation catalog: <a href="https://lp2graph.joernmaurischat.de/docs/" style="color:var(--accent);font-weight:700">lp2graph.joernmaurischat.de/docs</a>.</p>
+<p class="lead">Full docs, data model and the formulation catalog: <a href="https://joernmht.github.io/mp2graph/docs/" style="color:var(--accent);font-weight:700">mp2graph.joernmaurischat.de/docs</a>.</p>
 
 <h2>Honest limitations</h2>
 <div class="lim"><div class="lt">Linear world only</div><div class="ls">LP / MIP / MILP. General nonlinear programs, black-box objectives and constraint programming are out of scope by design.</div></div>
@@ -216,18 +216,18 @@ open(<span class="s">"pesp.svg"</span>,<span class="s">"w"</span>).write(render_
 <h2>Where this is going</h2>
 <a class="app" href="configurator.html">
   <div class="ah"><div class="at">🎛️ Model configurator (vision demo)</div><div class="go">Try ›</div></div>
-  <div class="as">Compose a rescheduling model on your phone: pick an objective, add constraint templates, and wire them to live data sources with your finger — LP2Graph checks the structure as you build. A UI vision of the road ahead, not yet wired to the library.</div>
+  <div class="as">Compose a rescheduling model on your phone: pick an objective, add constraint templates, and wire them to live data sources with your finger — MP2Graph checks the structure as you build. A UI vision of the road ahead, not yet wired to the library.</div>
 </a>
 
 <footer>
-  <span>LP2Graph — <i>LP Mining with LP2Graph: A Use Case for Railway Rescheduling</i> (Paper 1 of the LP2Graph series), TU Dresden, Chair of Railway Operations. Code: <a href="https://github.com/joernmht/lp2graph">github.com/joernmht/lp2graph</a> · PyPI: <a href="https://pypi.org/project/lp2graph/">lp2graph</a> · sister demo: <a href="https://railpmining.joernmaurischat.de/">corpus mining — PRISMA &amp; Formula Express</a>.</span>
+  <span>MP2Graph — <i>Optimization Mining and Genealogy with MP2Graph: A Use Case for Railway Rescheduling</i> (Paper 1 of the MP2Graph series), TU Dresden, Chair of Railway Operations. Code: <a href="https://github.com/joernmht/mp2graph">github.com/joernmht/mp2graph</a> · PyPI: <a href="https://pypi.org/project/mp2graph/">mp2graph</a> · sister demo: <a href="https://railpmining.joernmaurischat.de/">corpus mining — PRISMA &amp; Formula Express</a>.</span>
   <div class="modenote">Türkis accent on light · TUD dark-blue field in dark mode · theme follows device appearance.</div>
 </footer>
 
 <script>
 (function(){
-/* Real lp2graph schema-view graph of formulations/constraints/mip_2_8_pesp.json
-   (derived with lp2graph.views.schema — node ids, classes, subtypes and edge
+/* Real mp2graph schema-view graph of formulations/constraints/mip_2_8_pesp.json
+   (derived with mp2graph.views.schema — node ids, classes, subtypes and edge
    roles are verbatim library output; only x/y layout is added for display). */
 const G = {
  nodes:[

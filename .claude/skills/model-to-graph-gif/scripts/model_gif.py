@@ -9,7 +9,7 @@ the new edges grow. The graph is drawn as a layered tree (objective at the
 root, then constraints, operators, variables and parameters, indices), so it
 grows downward and outward as rows are added.
 
-Everything shown is computed: the rows are lp2graph's canonical LaTeX
+Everything shown is computed: the rows are mp2graph's canonical LaTeX
 (``to_canonical_latex``) and the nodes and edges are its schema view.
 
 Usage::
@@ -18,7 +18,7 @@ Usage::
         MODEL [--out model.gif] [--batch 3] [--fps 15] [--size 1280x720] \
         [--title "..."] [--keep-unused]
 
-MODEL is an lp2graph JSON formulation, a canonical LaTeX document, or any
+MODEL is an mp2graph JSON formulation, a canonical LaTeX document, or any
 LaTeX document with a ``%@`` declaration header (read with ``ingest_latex``).
 Needs Pillow, PyMuPDF (``fitz``), networkx and ``pdflatex`` on PATH.
 """
@@ -91,9 +91,9 @@ def font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.Im
 
 # --- model loading ------------------------------------------------------------
 def load_model(path: Path):
-    from lp2graph import load
-    from lp2graph.codec.latex import from_canonical_latex
-    from lp2graph.mining.ingest import ingest_latex
+    from mp2graph import load
+    from mp2graph.codec.latex import from_canonical_latex
+    from mp2graph.mining.ingest import ingest_latex
 
     if path.suffix == ".json":
         return load(str(path))
@@ -109,7 +109,7 @@ def load_model(path: Path):
 
 def canonical_rows(f) -> list[tuple[str, str, str]]:
     """(kind, name, display LaTeX) per row, in the order of the canonical document."""
-    from lp2graph.codec.latex import to_canonical_latex
+    from mp2graph.codec.latex import to_canonical_latex
 
     text = to_canonical_latex(f)
     body = text.split(r"\begin{align}", 1)[1].split(r"\end{align}", 1)[0]
@@ -158,7 +158,7 @@ def schema_graph(f, keep_unused: bool):
     unused indices and parameters are left out, as in the WL core graph)."""
     import networkx as nx
 
-    from lp2graph.mining.isomorphism.report import schema_nx
+    from mp2graph.mining.isomorphism.report import schema_nx
 
     g = schema_nx(f)
     if not keep_unused:
@@ -395,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
         d.text(
             (int(36 * S), H - int(30 * S)),
             f"{len(present)} nodes, {sum(1 for u, v in g.edges() if u in node_xy and v in node_xy)} edges"
-            f"  |  lp2graph schema view  |  rows in canonical LaTeX",
+            f"  |  mp2graph schema view  |  rows in canonical LaTeX",
             font=font(int(13 * S)),
             fill=MUT,
         )

@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f3f7f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#00103a" media="(prefers-color-scheme: dark)">
-<title>LP2Graph — model configurator (vision demo)</title>
+<title>MP2Graph — model configurator (vision demo)</title>
 <meta name="description" content="Vision demo: compose a railway rescheduling optimization model by wiring every variable and parameter to data, then export it as text, PuLP/Gurobi code or LaTeX.">
 <style>
   :root{
@@ -138,7 +138,7 @@
   <div class="brandlogo" aria-label="TUD — Chair of Railway Operations">
     <svg viewBox="0 0 1014 321" xmlns="http://www.w3.org/2000/svg" role="img"><g transform="translate(-1485 -585)"><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="700" font-size="83" transform="matrix(1 0 0 1 1728.92 690)">TUD | Chair</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1728.92 763)">o</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1774.75 763)">f</text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1820.59 763)">Railway </text><text fill="#00008C" font-family="Arial,Arial_MSFontService,sans-serif" font-weight="400" font-size="83" transform="matrix(1 0 0 1 1728.92 837)">Operations</text><path d="M1600.51 630 1693 630 1693 722.49 1670.62 744.874 1670.62 674.888 1670.62 674.888 1670.62 651.685 1670.62 651.685 1647.41 651.685 1612.6 651.685 1589.4 674.876 1589.4 674.888 1647.41 674.888 1647.41 768.077 1577.49 838 1577.49 745.511 1485 745.511 1508.77 721.74 1601.01 721.74 1601.01 779.747 1601.02 779.747 1624.21 756.556 1624.21 721.74 1624.21 698.536 1624.21 698.536 1601.01 698.536 1601.01 698.536 1531.97 698.536Z" fill="#00008C" fill-rule="evenodd"/><path d="M1485 628 1554 628 1530.99 651.345 1508.01 651.345 1508.01 674.655 1485 698Z" fill="#C00000" fill-rule="evenodd"/><path d="M1485 768 1508.01 768 1508.01 813.988 1554 813.988 1554 837 1485 837Z" fill="#C00000" fill-rule="evenodd"/><path d="M1694 768 1694 837 1624 837 1647.32 814.012 1670.65 814.012 1670.65 791.012Z" fill="#C00000" fill-rule="evenodd"/></g></svg>
   </div>
-  <div class="eyebrow">LP2Graph · Configurator</div>
+  <div class="eyebrow">MP2Graph · Configurator</div>
   <h1>Compose a rescheduling model</h1>
   <div class="sub">Pick an objective, add constraints, ground the model symbol by symbol — <b>every variable and parameter has its own connector</b> — then export it as text, solver code or LaTeX.</div>
   <div class="pill">⚗ vision demo — UI only, not yet wired to the library</div>
@@ -175,7 +175,7 @@
   <button data-t="tex">LaTeX</button>
 </div>
 <pre class="out" id="out"></pre>
-<div class="expnote">Auto-generated sketch of the composed structure — a starting point, not (yet) validated by lp2graph.</div>
+<div class="expnote">Auto-generated sketch of the composed structure — a starting point, not (yet) validated by mp2graph.</div>
 <div class="bar">
   <button id="copy" class="acc">⧉ Copy</button>
   <button id="dl" class="acc">⬇ Download</button>
@@ -185,7 +185,7 @@
 </div>
 
 <footer>
-  <span>Where LP2Graph is going: from <a href="explore.html">representing published models</a> to composing new, structurally validated ones — on the device in your hand. Part of the LP2Graph paper series, TU Dresden, Chair of Railway Operations. Sister demo: <a href="https://railpmining.joernmaurischat.de/">corpus mining — PRISMA &amp; Formula Express</a>.</span>
+  <span>Where MP2Graph is going: from <a href="explore.html">representing published models</a> to composing new, structurally validated ones — on the device in your hand. Part of the MP2Graph paper series, TU Dresden, Chair of Railway Operations. Sister demo: <a href="https://railpmining.joernmaurischat.de/">corpus mining — PRISMA &amp; Formula Express</a>.</span>
 </footer>
 
 <script>
@@ -509,7 +509,7 @@ function genExport(){
   }
   /* problem description */
   let desc='RAILWAY RESCHEDULING MODEL\n'
-    +'composed with the LP2Graph configurator (vision demo — sketch, not validated)\n\n'
+    +'composed with the MP2Graph configurator (vision demo — sketch, not validated)\n\n'
     +'Objective — '+o.lab+':\n  '+ODESC[o.id]+'.\n'+symList(o.syms,objBinds,'  ')+'\n';
   if(placed.length){
     desc+='\nConstraints:\n';
@@ -520,7 +520,7 @@ function genExport(){
   desc+='\nStructure check: '+status+'\n';
 
   /* latex */
-  let tex='% composed with the LP2Graph configurator (vision demo)\n% status: '+status+'\n';
+  let tex='% composed with the MP2Graph configurator (vision demo)\n% status: '+status+'\n';
   const all=[[o.syms,objBinds],...placed.map(c=>[c.tpl.syms,c.binds])];
   all.forEach(([syms,binds])=>syms.forEach(s=>{
     if(binds[s.s])tex+='% '+s.s+' ('+(s.k==='var'?'variable':'parameter')+') <- '+DLAB[binds[s.s]]+(fit(s,binds)?'':'  ⚠ bad fit')+'\n';
@@ -533,12 +533,12 @@ function genExport(){
   /* python (pulp / gurobi) */
   function py(kw){
     const head=kw==='pulp'
-      ?'import pulp\nimport lp2graph\n\nprob = pulp.LpProblem("rescheduling", pulp.LpMinimize)'
-      :'import gurobipy as gp\nfrom gurobipy import GRB\nimport lp2graph\n\nm = gp.Model("rescheduling")';
-    let out='# composed with the LP2Graph configurator (vision demo — sketch, not validated)\n'
+      ?'import pulp\nimport mp2graph\n\nprob = pulp.LpProblem("rescheduling", pulp.LpMinimize)'
+      :'import gurobipy as gp\nfrom gurobipy import GRB\nimport mp2graph\n\nm = gp.Model("rescheduling")';
+    let out='# composed with the MP2Graph configurator (vision demo — sketch, not validated)\n'
       +'# status: '+status+'\n'+head+'\n\n'
       +'# --- data access (index sets + tables from the bound sources) ---\n'
-      +'data = lp2graph.demo_data()\n'
+      +'data = mp2graph.demo_data()\n'
       +'EV = data.index("Timetable events")\nRS = data.index("Rolling stock")\n'
       +dataLines(kw).join('\n')+'\n\n# --- objective: '+o.lab+' ---\n'+OCODE[kw][o.id]+'\n';
     if(placed.length){

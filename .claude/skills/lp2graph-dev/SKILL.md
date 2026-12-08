@@ -1,21 +1,21 @@
 ---
-name: lp2graph-dev
+name: mp2graph-dev
 description: >-
-  Build, test, lint, and type-check the lp2graph library, and add modules the
+  Build, test, lint, and type-check the mp2graph library, and add modules the
   right way. Use whenever running pytest/ruff/mypy in this repo, debugging an
-  import error like "ModuleNotFoundError: lp2graph", or adding code (especially
-  under src/lp2graph/mining). Encodes the PYTHONPATH=src workflow and the
+  import error like "ModuleNotFoundError: mp2graph", or adding code (especially
+  under src/mp2graph/mining). Encodes the PYTHONPATH=src workflow and the
   determinism / optional-dependency / frozen-model conventions this repo
   enforces in CI.
 ---
 
-# lp2graph developer workflow
+# mp2graph developer workflow
 
 ## TL;DR — the one thing that trips everyone up
 
 The package is **not pip-installed** in this environment (PEP 668 /
 externally-managed Python). `pip install -e .` fails and bare `pytest` raises
-`ModuleNotFoundError: No module named 'lp2graph'`. **Always run tooling with
+`ModuleNotFoundError: No module named 'mp2graph'`. **Always run tooling with
 `PYTHONPATH=src`.**
 
 ```bash
@@ -24,7 +24,7 @@ PYTHONPATH=src python3 -m pytest tests/mining -q      # one area
 PYTHONPATH=src python3 -m pytest tests/test_codec.py::test_x  # one test
 PYTHONPATH=src python3 -m ruff check src tests        # lint
 PYTHONPATH=src python3 -m ruff format src tests        # format (pre-commit hook)
-PYTHONPATH=src python3 -m mypy                         # mypy --strict (targets src/lp2graph)
+PYTHONPATH=src python3 -m mypy                         # mypy --strict (targets src/mp2graph)
 ```
 
 Run all four (ruff check, ruff format --check, mypy, pytest) before declaring
@@ -36,7 +36,7 @@ code (lazy import) and `pytest.importorskip(...)` in tests.
 
 ## Architecture (one-screen mental model)
 
-`src/lp2graph/core/model.py` defines the canonical pydantic `Formulation` —
+`src/mp2graph/core/model.py` defines the canonical pydantic `Formulation` —
 the **single source of truth**, mirroring `schema/canonical.schema.json`.
 Everything is derived from it on demand:
 
@@ -69,7 +69,7 @@ Everything is derived from it on demand:
 
 ## Adding a module (checklist)
 
-- New code under `src/lp2graph/<area>/`; tests under `tests/<area>/`.
+- New code under `src/mp2graph/<area>/`; tests under `tests/<area>/`.
 - If it's a mining module, version any frozen resource in `mining/versions.py`
   and stamp it into outputs.
 - Run: `ruff format` → `ruff check` → `mypy` → `pytest` (all with

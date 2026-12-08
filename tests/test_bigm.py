@@ -2,7 +2,7 @@
 
 import pytest
 
-from lp2graph.transform import (
+from mp2graph.transform import (
     Bounds,
     IndicatorConstraint,
     LinearConstraint,

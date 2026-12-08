@@ -4,7 +4,7 @@
 > permitted to be subjective. Everything else is precise and verifiable.
 > Authored 2026-05-03 during the v0.1 bootstrap.
 
-This document is the **conceptual foundation** of `lp2graph`. It records the
+This document is the **conceptual foundation** of `mp2graph`. It records the
 purpose, scope, and design principles that the rest of the repository
 operationalizes through schemas, code, and tests.
 
@@ -12,7 +12,7 @@ operationalizes through schemas, code, and tests.
 
 ## Purpose
 
-`lp2graph` is a focused, well-tested library for representing **LP, MIP, and
+`mp2graph` is a focused, well-tested library for representing **LP, MIP, and
 MILP formulations as typed graphs**. It provides:
 
 1. A canonical, version-stable JSON data model for formulations.
@@ -44,13 +44,13 @@ that reasons about optimization problems as data — not as solver output.
 
 **Out of scope (v1):**
 
-- Solving. `lp2graph` does not invoke Gurobi, CPLEX, HiGHS, etc. Solver
+- Solving. `mp2graph` does not invoke Gurobi, CPLEX, HiGHS, etc. Solver
   output (LP relaxation gaps, basis information, primal/dual values) is
   *not* computed by this library; if needed, it is supplied by the caller
   and consumed as additional metadata.
 - Full code generation for solvers. Pyomo and JuMP exports are stubs in v1.
 - LLM-driven formulation extraction from text. The upstream research
-  project does this; `lp2graph` consumes already-structured formulations.
+  project does this; `mp2graph` consumes already-structured formulations.
 
 ## Core abstractions
 

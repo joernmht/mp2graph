@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/joernmht/lp2graph/schema/canonical.schema.json",
-  "title": "lp2graph canonical formulation schema",
+  "$id": "https://github.com/joernmht/mp2graph/schema/canonical.schema.json",
+  "title": "mp2graph canonical formulation schema",
   "description": "Canonical typed-graph representation of an LP, MIP, or MILP formulation.",
   "type": "object",
   "required": ["schema_version", "id", "name", "family", "indices", "variables", "constraints"],
@@ -324,7 +324,7 @@
             "binary": { "$ref": "#/$defs/identifier", "description": "Binary variable that gates this constraint." },
             "active_value": { "enum": [0, 1], "default": 1, "description": "The constraint body (lhs ⋄ rhs) is enforced only when binary == active_value." }
           },
-          "description": "Optional logical gating. When set, this constraint is an indicator constraint; a back-end emits either a native indicator constraint or a tightened big-M linearization (see lp2graph.transform.bigm)."
+          "description": "Optional logical gating. When set, this constraint is an indicator constraint; a back-end emits either a native indicator constraint or a tightened big-M linearization (see mp2graph.transform.bigm)."
         }
       }
     },

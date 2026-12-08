@@ -11,7 +11,7 @@ from __future__ import annotations
 import _models
 import pytest
 
-from lp2graph.interop import (
+from mp2graph.interop import (
     InteropError,
     from_ampl,
     from_gams,
@@ -24,7 +24,7 @@ from lp2graph.interop import (
     to_lp_string,
     to_mps_string,
 )
-from lp2graph.interop._linexpr import parse_linexpr
+from mp2graph.interop._linexpr import parse_linexpr
 
 FORMATS = {
     "lp": (to_lp_string, from_lp_string),

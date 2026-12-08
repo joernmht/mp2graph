@@ -1,4 +1,4 @@
-<!-- Thanks for contributing to lp2graph. -->
+<!-- Thanks for contributing to mp2graph. -->
 
 ## Summary
 
@@ -12,7 +12,7 @@
 
 - [ ] `pytest` passes
 - [ ] `ruff check src tests` passes
-- [ ] `mypy src/lp2graph` passes
+- [ ] `mypy src/mp2graph` passes
 - [ ] If schema changed: existing formulations still validate
 - [ ] If view derivation changed: snapshot tests updated and reviewed
 - [ ] Docs updated where relevant

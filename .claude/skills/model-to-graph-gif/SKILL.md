@@ -6,8 +6,8 @@ description: >-
   grows like a tree (objective at the root, then constraints, operators,
   variables/parameters, indices), with nodes flying out of the rows that
   introduce them. Use when asked to visualize / animate / make a video or GIF of
-  how a model (lp2graph JSON, canonical LaTeX, or a document with a `%@` header)
-  becomes the lp2graph graph, e.g. for a talk, a slide, or a README.
+  how a model (mp2graph JSON, canonical LaTeX, or a document with a `%@` header)
+  becomes the mp2graph graph, e.g. for a talk, a slide, or a README.
 ---
 
 # Model -> typed graph, as a GIF
@@ -21,7 +21,7 @@ PYTHONPATH=src python3 .claude/skills/model-to-graph-gif/scripts/model_gif.py \
 
 | Option | Default | Meaning |
 |---|---|---|
-| `MODEL` | | `.json` formulation (`lp2graph.load`), canonical LaTeX (`from_canonical_latex`), or any LaTeX with a `%@` header (falls back to `ingest_latex`) |
+| `MODEL` | | `.json` formulation (`mp2graph.load`), canonical LaTeX (`from_canonical_latex`), or any LaTeX with a `%@` header (falls back to `ingest_latex`) |
 | `--out` | `MODEL.gif` | GIF path; a `_poster.png` of the final frame is written next to it |
 | `--batch` | 3 | rows processed per step |
 | `--fps` | 15 | frame rate (each step is ~2.5 s) |
@@ -34,7 +34,7 @@ PYTHONPATH=src python3 .claude/skills/model-to-graph-gif/scripts/model_gif.py \
 - **Left:** the rows of `to_canonical_latex(f)` (objective first, then constraints in
   model order), typeset with `pdflatex`. The current batch gets an orange bar;
   processed rows fade, upcoming rows are pale; the list scrolls with the batch.
-- **Right:** the schema view (`lp2graph.mining.isomorphism.report.schema_nx`). Step 1
+- **Right:** the schema view (`mp2graph.mining.isomorphism.report.schema_nx`). Step 1
   is the objective alone (the root). Each later step takes the next `--batch`
   constraints; the nodes they introduce first (BFS from the row node) fly from
   their row into a layered tree layout, the existing nodes glide to make room,
@@ -50,12 +50,12 @@ PYTHONPATH=src python3 .claude/skills/model-to-graph-gif/scripts/model_gif.py \
 
 - **Elsevier corpus models stay private.** A GIF of a promoted corpus model shows the
   paper's equations: it is TDM-derived material and must not be published or
-  committed to a public repo (lp2graph and the lab are public). Write it to a
+  committed to a public repo (mp2graph and the lab are public). Write it to a
   scratch folder or a private repo (e.g. `~/tudPresentations`). Seed models,
   repo-corpus models (check their licence) and invented demos are fine.
 - Fonts: Noto Sans when installed (`~/.local/share/fonts`), else DejaVu from
   matplotlib. Rows use the LaTeX Computer Modern fonts.
-- Needs Pillow, PyMuPDF (`fitz`), networkx and `pdflatex`. No lp2graph runtime dependency
+- Needs Pillow, PyMuPDF (`fitz`), networkx and `pdflatex`. No mp2graph runtime dependency
   is added: the script lives outside `src/`.
 
 ## Size and time

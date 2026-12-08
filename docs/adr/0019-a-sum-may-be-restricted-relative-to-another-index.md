@@ -41,7 +41,7 @@ translated rows in a dozen papers hold a sum of this kind.
    memberships: `\sum_{q \in \mathcal{S}, q \leq s} D_{q}`. The spellings are
    those of quantifier restrictions. A restriction on an index the binder does
    not sum over, or relative to an index nothing binds, is refused by name.
-3. **One reading**: `lp2graph.core.scope.restrictions_hold` decides whether a
+3. **One reading**: `mp2graph.core.scope.restrictions_hold` decides whether a
    combination of loop values is a summand. The solver back-end and the ground
    view both call it, next to `aggregation_loops` (ADR-0016).
 4. **Views**: the operator node of a restricted sum carries the restrictions

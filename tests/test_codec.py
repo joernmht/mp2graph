@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph import load
-from lp2graph.codec import (
+from mp2graph import load
+from mp2graph.codec import (
     canonical_normal_form,
     from_canonical_latex,
     to_canonical_latex,

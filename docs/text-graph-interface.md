@@ -1,7 +1,7 @@
 # Deterministic text ⇄ graph interface
 
 This document describes the bidirectional, **deterministic** (no LLM in the
-loop) interface between a MILP's *text* and its *graph* (the lp2graph
+loop) interface between a MILP's *text* and its *graph* (the mp2graph
 canonical model), and the end-to-end validation that it preserves the
 solvable problem.
 
@@ -9,10 +9,10 @@ Three new capabilities were added on top of the existing canonical model:
 
 | Direction | Module | CLI | What it does |
 |-----------|--------|-----|--------------|
-| graph → text (LaTeX) | `lp2graph.codec.to_canonical_latex` | `lp2graph latex` | renders a paper-style LaTeX document (`\mathcal` sets, `\sum`, `\forall`, big-M, …) |
-| text → graph (LaTeX) | `lp2graph.codec.from_canonical_latex` | `lp2graph parse` | parses that document back to the canonical model |
-| graph → MILP → solve | `lp2graph.solve` | `lp2graph solve` | grounds the model with instance data and solves it |
-| graph → text (prose) | `lp2graph.nl.describe` | `lp2graph describe` | generates a natural-language problem description + data tables |
+| graph → text (LaTeX) | `mp2graph.codec.to_canonical_latex` | `mp2graph latex` | renders a paper-style LaTeX document (`\mathcal` sets, `\sum`, `\forall`, big-M, …) |
+| text → graph (LaTeX) | `mp2graph.codec.from_canonical_latex` | `mp2graph parse` | parses that document back to the canonical model |
+| graph → MILP → solve | `mp2graph.solve` | `mp2graph solve` | grounds the model with instance data and solves it |
+| graph → text (prose) | `mp2graph.nl.describe` | `mp2graph describe` | generates a natural-language problem description + data tables |
 
 Everything is deterministic: the same input always yields byte-identical
 output. There is no model, no sampling, no temperature.
@@ -68,13 +68,13 @@ objective) round-trips **exactly**. Only incidental labels are normalized:
 a literal term's `ref` name, a redundant `offset` that disagrees with its
 own `expr`, a negative numeric coefficient folded into the sign, and a
 term's `role` (which only drives edge coloring). None affect grounding or
-solving. See `lp2graph/codec/normalize.py`.
+solving. See `mp2graph/codec/normalize.py`.
 
 ---
 
 ## 2. Grounding solver back-end
 
-`lp2graph.solve` replaces the v0.1 Pyomo *stub* with a real grounding
+`mp2graph.solve` replaces the v0.1 Pyomo *stub* with a real grounding
 back-end. Given a `Formulation` and an `Instance` (index cardinalities +
 parameter values), it materializes every variable and constraint instance
 with concrete numeric coefficients, builds a `pulp.LpProblem`, and solves
@@ -100,7 +100,7 @@ summands (a windowed sum), which is normal.
 
 ## 3. End-to-end validation
 
-The runner `corpus/validation/codec_pipeline/run.py` executes the full
+The runner `benchmarks/codec_pipeline/run.py` executes the full
 loop for every instance in `instances/`:
 
 ```
@@ -150,23 +150,23 @@ the grammar to such structures is future work.
 
 ```bash
 # graph -> paper LaTeX, and back
-lp2graph latex   formulations/constraints/pesp_solvable.json --output pesp.tex
-lp2graph parse   pesp.tex                                                  # -> JSON
+mp2graph latex   formulations/constraints/pesp_solvable.json --output pesp.tex
+mp2graph parse   pesp.tex                                                  # -> JSON
 
 # ground with data and solve
-lp2graph solve   formulations/constraints/assignment.json \
-                 --instance corpus/validation/codec_pipeline/instances/assignment_4x4.json
+mp2graph solve   formulations/constraints/assignment.json \
+                 --instance benchmarks/codec_pipeline/instances/assignment_4x4.json
 
 # graph -> natural-language problem description (+ data tables with --instance)
-lp2graph describe formulations/constraints/pesp_solvable.json \
-                 --instance corpus/validation/codec_pipeline/instances/pesp_2events.json
+mp2graph describe formulations/constraints/pesp_solvable.json \
+                 --instance benchmarks/codec_pipeline/instances/pesp_2events.json
 ```
 
 In Python:
 
 ```python
-from lp2graph import load, to_canonical_latex, from_canonical_latex, describe
-from lp2graph.solve import Instance, solve
+from mp2graph import load, to_canonical_latex, from_canonical_latex, describe
+from mp2graph.solve import Instance, solve
 
 f = load("formulations/constraints/assignment.json")
 tex = to_canonical_latex(f)            # graph -> text

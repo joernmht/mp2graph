@@ -1,4 +1,4 @@
-# Decision & Open-Points Register — lp2graph (library)
+# Decision & Open-Points Register — mp2graph (library)
 
 Running log of **decisions**, **open questions** and **notes** for this project.
 Append-only; newest entries at the bottom. Managed by the `transcript` skill via
@@ -19,5 +19,5 @@ Entry fields: *Type* (decision/open-question/note), *Status*, *Date*, *Source*
 - **Date:** 2026-06-19
 - **Source:** meeting 2026-06-18 (~/meetings/2026-06-18-paper1-status-review.md)
 - **Owner:** JM
-- **Summary:** A periodic formulation does not solve although Paper-1's coherence handling should cover it ('I don't know why this isn't right; look into this'). Investigate in the lp2graph grounding/solver path.
+- **Summary:** A periodic formulation does not solve although Paper-1's coherence handling should cover it ('I don't know why this isn't right; look into this'). Investigate in the mp2graph grounding/solver path.
 

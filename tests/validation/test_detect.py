@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from lp2graph.validation.detect import (
+from mp2graph.validation.detect import (
     decode_bytes,
     extract_fenced,
     normalize_unicode,

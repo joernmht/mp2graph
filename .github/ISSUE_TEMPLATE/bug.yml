@@ -1,5 +1,5 @@
 name: Bug report
-description: Something is wrong with lp2graph.
+description: Something is wrong with mp2graph.
 labels: ["bug"]
 body:
   - type: textarea
@@ -23,7 +23,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: lp2graph version
+      label: mp2graph version
       placeholder: "0.1.0"
     validations: { required: true }
   - type: input

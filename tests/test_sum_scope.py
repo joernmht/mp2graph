@@ -19,10 +19,10 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph import from_canonical_latex, to_canonical_latex
-from lp2graph.core.model import ConstraintTemplate, Term
-from lp2graph.core.scope import aggregation_loops, binding_base
-from lp2graph.mining.ingest import ingest_latex, normalize_latex
+from mp2graph import from_canonical_latex, to_canonical_latex
+from mp2graph.core.model import ConstraintTemplate, Term
+from mp2graph.core.scope import aggregation_loops, binding_base
+from mp2graph.mining.ingest import ingest_latex, normalize_latex
 
 _HEADER = r"""%@ meta id=scope family=milp schema=0.1.0
 %@ name :: sum scope probe

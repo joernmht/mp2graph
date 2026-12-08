@@ -3,14 +3,14 @@ requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
 [project]
-name = "lp2graph"
+name = "mp2graph"
 version = "0.6.1"
 description = "Typed-graph representation of LP, MIP, and MILP formulations."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "lp2graph contributors" }]
+authors = [{ name = "mp2graph contributors" }]
 keywords = ["optimization", "linear-programming", "milp", "graph", "gnn"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -46,11 +46,11 @@ pyomo = ["pyomo>=6.7"]
 # 3.3.1, the first release with `LpProblem.add_variable`, which the grounder
 # and the generated interop scripts call; CI's min-pulp job installs it.
 solver = ["pulp>=3.3.1,<4", "highspy>=1.7"]
-# `lp2graph.interop.from_gurobipy` / `to_gurobipy` drive a live gurobipy
+# `mp2graph.interop.from_gurobipy` / `to_gurobipy` drive a live gurobipy
 # model. Gurobi is commercial and needs a licence, so it is deliberately
-# NOT part of `all`; `pip install "lp2graph[gurobi]"` opts in explicitly.
+# NOT part of `all`; `pip install "mp2graph[gurobi]"` opts in explicitly.
 gurobi = ["gurobipy>=11.0"]
-# Optional accelerators for the lp2graph.mining extensions (M1-M6). The mining
+# Optional accelerators for the mp2graph.mining extensions (M1-M6). The mining
 # package imports and runs without these; they only enable optional backends
 # (M1 Pyomo import, M3 HDBSCAN, M2 WordNet, M6 NetworkX isomorphism).
 mining = ["networkx>=3.0", "pyomo>=6.7", "nltk>=3.8", "hdbscan>=0.8"]
@@ -59,7 +59,7 @@ mining = ["networkx>=3.0", "pyomo>=6.7", "nltk>=3.8", "hdbscan>=0.8"]
 # `dgl` because it has no Python 3.13 wheel and no sdist, and one
 # unresolvable member makes the whole extra -- and therefore every other
 # backend in it -- uninstallable. Install it deliberately with
-# `pip install "lp2graph[dgl]"` on Python 3.11/3.12. See ADR-0014.
+# `pip install "mp2graph[dgl]"` on Python 3.11/3.12. See ADR-0014.
 all = [
     "networkx>=3.0",
     "torch>=2.0",
@@ -85,28 +85,28 @@ docs = [
 ]
 
 [project.scripts]
-lp2graph = "lp2graph.cli:main"
+mp2graph = "mp2graph.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/joernmht/lp2graph"
-Documentation = "https://github.com/joernmht/lp2graph#readme"
-Issues = "https://github.com/joernmht/lp2graph/issues"
-Source = "https://github.com/joernmht/lp2graph"
+Homepage = "https://github.com/joernmht/mp2graph"
+Documentation = "https://github.com/joernmht/mp2graph#readme"
+Issues = "https://github.com/joernmht/mp2graph/issues"
+Source = "https://github.com/joernmht/mp2graph"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/lp2graph"]
+packages = ["src/mp2graph"]
 
 # The canonical JSON Schema is the published contract of the interchange
 # format, so it must travel with the wheel -- not only with the git
 # checkout (ADR-0013). The repo-root copy stays the single source of
 # truth (its `$id` URL is public); this maps it into the package so
-# `lp2graph.schema.canonical_schema()` resolves after `pip install`.
+# `mp2graph.schema.canonical_schema()` resolves after `pip install`.
 [tool.hatch.build.targets.wheel.force-include]
-"schema/canonical.schema.json" = "lp2graph/schema/canonical.schema.json"
+"schema/canonical.schema.json" = "mp2graph/schema/canonical.schema.json"
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src/lp2graph",
+    "src/mp2graph",
     "schema",
     "formulations",
     "docs",
@@ -144,12 +144,12 @@ ignore = [
 "tests/**" = ["B011"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["lp2graph"]
+known-first-party = ["mp2graph"]
 
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["src/lp2graph"]
+files = ["src/mp2graph"]
 plugins = ["pydantic.mypy"]
 exclude = ["legacy/"]
 
@@ -162,7 +162,7 @@ addopts = "-ra -q --strict-markers"
 testpaths = ["tests"]
 
 [tool.coverage.run]
-source = ["src/lp2graph"]
+source = ["src/mp2graph"]
 branch = true
 
 [tool.coverage.report]

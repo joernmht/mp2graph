@@ -5,11 +5,11 @@
 
 ## Context
 
-`lp2graph` derives many artefacts from the canonical `Formulation`: NetworkX /
+`mp2graph` derives many artefacts from the canonical `Formulation`: NetworkX /
 PyG / DGL exports, a PuLP/HiGHS solver back-end, Pyomo import, and the mining
 extensions (NLTK/WordNet, HDBSCAN, scikit-learn, NetworkX isomorphism). Most of
 those libraries are heavyweight (`torch`, `dgl`), platform-sensitive, or rarely
-needed by a given user. If they were hard dependencies, `import lp2graph` would
+needed by a given user. If they were hard dependencies, `import mp2graph` would
 require the whole stack, the install would be slow and fragile, and CI on the
 core path would be coupled to GPU/ML wheels.
 
@@ -25,7 +25,7 @@ optional extra, imported *inside* the function that uses it.** Specifically:
 1. Optional libraries are declared as `[project.optional-dependencies]` extras
    (`networkx`, `pyg`, `dgl`, `pyomo`, `solver`, `mining`, `all`).
 2. The import statement lives inside the function/method that needs the library,
-   not at module top level, so `import lp2graph` and unrelated modules work with
+   not at module top level, so `import mp2graph` and unrelated modules work with
    only the core deps installed.
 3. A missing optional dep raises a clear `ImportError` naming the extra to
    install — it must not surface as an opaque `ModuleNotFoundError` mid-call.

@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
-from lp2graph.core.model import Parameter, VariableTemplate
-from lp2graph.validation import validate_formulation, validate_path, validate_text
+from mp2graph import load
+from mp2graph.core.model import Parameter, VariableTemplate
+from mp2graph.validation import validate_formulation, validate_path, validate_text
 
 ASSIGNMENT = "formulations/constraints/assignment.json"
 
@@ -45,7 +45,7 @@ def test_json_path_enforces_the_published_schema(dropped):
 
     pydantic defaults both fields for in-Python construction, so before the
     schema check an unversioned or constraint-less document came back "valid"
-    here while ``lp2graph.loads()`` rejected it.
+    here while ``mp2graph.loads()`` rejected it.
     """
     data = json.loads(Path(ASSIGNMENT).read_text(encoding="utf-8"))
     del data[dropped]
@@ -216,7 +216,7 @@ def test_solve_smoke_on_template_model():
 
 def test_time_limited_solve_is_not_certified_optimal(monkeypatch, stopped_solver):
     """A solve cut off by validate's time limit must not read "solved to optimality"."""
-    import lp2graph.solve as solve_pkg
+    import mp2graph.solve as solve_pkg
 
     monkeypatch.setattr(solve_pkg, "make_solver", lambda *a, **k: stopped_solver)
     report = validate_path(ASSIGNMENT)

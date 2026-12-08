@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph import formats
-from lp2graph.mining.ingest.code_importers import CODE_IMPORTERS
-from lp2graph.mining.ingest.dispatch import _EXT_FMT
-from lp2graph.validation import detect
+from mp2graph import formats
+from mp2graph.mining.ingest.code_importers import CODE_IMPORTERS
+from mp2graph.mining.ingest.dispatch import _EXT_FMT
+from mp2graph.validation import detect
 
 ASSIGNMENT = "formulations/objectives/objective_abs_deviation.json"
 

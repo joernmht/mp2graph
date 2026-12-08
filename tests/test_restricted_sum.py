@@ -15,13 +15,13 @@ import jsonschema
 import pytest
 from pydantic import ValidationError
 
-from lp2graph import from_canonical_latex, to_canonical_latex
-from lp2graph.core.model import SumRestriction, Term
-from lp2graph.core.scope import AggregationError, restrictions_hold
-from lp2graph.export.latex import to_latex
-from lp2graph.mining.ingest import ingest_latex
-from lp2graph.nl.describe import describe
-from lp2graph.views import ground, hybrid, schema
+from mp2graph import from_canonical_latex, to_canonical_latex
+from mp2graph.core.model import SumRestriction, Term
+from mp2graph.core.scope import AggregationError, restrictions_hold
+from mp2graph.export.latex import to_latex
+from mp2graph.mining.ingest import ingest_latex
+from mp2graph.nl.describe import describe
+from mp2graph.views import ground, hybrid, schema
 
 _HEADER = r"""%@ meta id=running family=milp schema=0.1.0
 %@ name :: running sum probe
@@ -134,8 +134,8 @@ def test_a_restriction_on_an_index_nothing_binds_is_refused_by_name() -> None:
 
 def test_the_solver_grounds_the_running_sum() -> None:
     pytest.importorskip("pulp")
-    from lp2graph.solve.grounder import solve
-    from lp2graph.solve.instance import Instance
+    from mp2graph.solve.grounder import solve
+    from mp2graph.solve.instance import Instance
 
     instance = Instance(cardinalities={"S": 3, "T": 1}, parameters={"cap": [1, 2, 2.5], "M": 9})
     running = solve(from_canonical_latex(_doc(_OBJ, _RUN)), instance)
@@ -292,8 +292,8 @@ def test_a_restricted_sum_may_count() -> None:
 
 def test_the_solver_counts_only_the_admitted_elements() -> None:
     pytest.importorskip("pulp")
-    from lp2graph.solve.grounder import solve
-    from lp2graph.solve.instance import Instance
+    from mp2graph.solve.grounder import solve
+    from mp2graph.solve.instance import Instance
 
     # row s: s - (D_1 + .. + D_s) >= 0, so the running sum is at most s: total 3
     row = r"  & \sum_{m \in \mathcal{S}, m \leq s} 1 - \sum_{m \in \mathcal{S}, m \leq s} D_{m} \ge 0 \qquad \forall s \in \mathcal{S} \tag{run} \\"
@@ -320,8 +320,8 @@ def test_a_relation_next_to_a_membership_restricts_the_summed_letter() -> None:
 
 def test_a_restriction_between_a_used_dummy_and_a_counting_loop_grounds() -> None:
     pytest.importorskip("pulp")
-    from lp2graph.solve.grounder import solve
-    from lp2graph.solve.instance import Instance
+    from mp2graph.solve.grounder import solve
+    from mp2graph.solve.instance import Instance
 
     # \sum_{q, r, q < r} D_q counts the r above q: 2 D_1 + 1 D_2 + 0 D_3
     obj = r"  \max\quad & \sum_{q \in \mathcal{S}, r \in \mathcal{S}, q < r} D_{q} \tag{total} \\"
@@ -421,9 +421,9 @@ def test_a_summed_letter_whose_range_the_tail_states_keeps_its_restriction() -> 
 
 
 def test_a_restriction_on_a_quantified_index_is_refused_by_validation() -> None:
-    from lp2graph.core.model import Quantifier
-    from lp2graph.core.validate import ValidationError as SemanticError
-    from lp2graph.core.validate import validate
+    from mp2graph.core.model import Quantifier
+    from mp2graph.core.validate import ValidationError as SemanticError
+    from mp2graph.core.validate import validate
 
     # the codec refuses the spelling (a binder letter the row quantifies), so
     # the model is built by hand: the running sum, with its letter quantified

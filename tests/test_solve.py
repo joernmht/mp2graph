@@ -7,15 +7,15 @@ import math
 
 import pytest
 
-from lp2graph import from_canonical_latex, load, to_canonical_latex
+from mp2graph import from_canonical_latex, load, to_canonical_latex
 
 pulp = pytest.importorskip("pulp")
-from lp2graph.solve import Instance, solve  # noqa: E402
+from mp2graph.solve import Instance, solve  # noqa: E402
 
 
 def _spec(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    f = load(path.parents[4] / data["formulation"])
+    f = load(path.parents[3] / data["formulation"])
     inst = Instance(cardinalities=data["cardinalities"], parameters=data["parameters"])
     return f, inst, data["expected_optimum"]
 
@@ -38,7 +38,7 @@ def test_pipeline_equals_direct(instance_files):
 
 
 def test_cross_solver_agreement(instance_files):
-    from lp2graph.solve import default_solver
+    from mp2graph.solve import default_solver
 
     f, inst, expected = _spec(next(p for p in instance_files if p.stem == "assignment_4x4"))
     cbc = solve(f, inst, solver=default_solver(msg=False)).objective
@@ -51,7 +51,7 @@ def test_make_solver_and_solve_by_name(instance_files):
     """The library exposes the CBC/HiGHS/Gurobi back-end by name, and
     `solve()` accepts a solver name string — agreeing across installed
     back-ends."""
-    from lp2graph.solve import available_solvers, make_solver
+    from mp2graph.solve import available_solvers, make_solver
 
     assert "cbc" in available_solvers()  # CBC ships with pulp
     assert isinstance(make_solver("highs"), pulp.LpSolver)
@@ -63,7 +63,7 @@ def test_make_solver_and_solve_by_name(instance_files):
 
 
 def test_make_solver_rejects_unknown():
-    from lp2graph.solve import make_solver
+    from mp2graph.solve import make_solver
 
     with pytest.raises(ValueError, match="unknown solver"):
         make_solver("clp")
@@ -81,8 +81,8 @@ def test_offset_constraints_skipped_at_boundary():
 
 
 def test_unsupported_operator_raises():
-    from lp2graph.core.model import Formulation
-    from lp2graph.solve import UnsupportedModel
+    from mp2graph.core.model import Formulation
+    from mp2graph.solve import UnsupportedModel
 
     f = Formulation.model_validate(
         {
@@ -149,7 +149,7 @@ _ABS_PROBE = {
 
 
 def _abs_probe(sense="min", sign=1, comparator="ge"):
-    from lp2graph.core.model import Formulation
+    from mp2graph.core.model import Formulation
 
     spec = json.loads(json.dumps(_ABS_PROBE))  # deep copy
     spec["constraints"][0]["comparator"] = comparator
@@ -187,7 +187,7 @@ def test_abs_term_is_lifted_exactly(comparator, expected):
 def test_abs_lifting_refused_where_inexact(sense, sign):
     """A maximized (or negatively signed) magnitude would let the auxiliary
     float free of ``|e|``; the grounder must refuse, not solve a laxer model."""
-    from lp2graph.solve import UnsupportedModel
+    from mp2graph.solve import UnsupportedModel
 
     inst = Instance(cardinalities={"I": 3}, parameters={"target": [2.0, -5.0, 4.0]})
     with pytest.raises(UnsupportedModel, match="sign"):
@@ -195,8 +195,8 @@ def test_abs_lifting_refused_where_inexact(sense, sign):
 
 
 def test_abs_in_equality_refused():
-    from lp2graph.core.model import Formulation
-    from lp2graph.solve import UnsupportedModel
+    from mp2graph.core.model import Formulation
+    from mp2graph.solve import UnsupportedModel
 
     spec = json.loads(json.dumps(_ABS_PROBE))
     spec["constraints"][0]["comparator"] = "eq"
@@ -219,7 +219,7 @@ def _lex_model(order):
     absorbs the whole requirement, so the two orders give (0, n) and
     (0, n) on *different* terms: the result discriminates the ordering.
     """
-    from lp2graph.core.model import Formulation
+    from mp2graph.core.model import Formulation
 
     terms = {
         name: {
@@ -272,7 +272,7 @@ def _lex_model(order):
 
 
 def test_lexicographic_respects_priority_order():
-    from lp2graph.solve import solve_lexicographic
+    from mp2graph.solve import solve_lexicographic
 
     inst = Instance(cardinalities={"I": 4}, parameters={})
     first = solve_lexicographic(_lex_model(("c", "t")), inst, solver="cbc")
@@ -294,7 +294,7 @@ def test_lexicographic_respects_priority_order():
 
 def test_lexicographic_ladder_stops_at_an_unproven_stage(stopped_solver):
     """A stage that is only feasible must not be held as the next stage's bound."""
-    from lp2graph.solve import solve_lexicographic
+    from mp2graph.solve import solve_lexicographic
 
     inst = Instance(cardinalities={"I": 4}, parameters={})
     res = solve_lexicographic(_lex_model(("c", "t")), inst, solver=stopped_solver)
@@ -303,7 +303,7 @@ def test_lexicographic_ladder_stops_at_an_unproven_stage(stopped_solver):
 
 
 def test_lexicographic_rejects_non_lexicographic_objective(instance_files):
-    from lp2graph.solve import UnsupportedModel, solve_lexicographic
+    from mp2graph.solve import UnsupportedModel, solve_lexicographic
 
     f, inst, _ = _spec(next(p for p in instance_files if p.stem == "assignment_4x4"))
     with pytest.raises(UnsupportedModel, match="lexicographic"):
@@ -311,7 +311,7 @@ def test_lexicographic_rejects_non_lexicographic_objective(instance_files):
 
 
 def test_solve_still_refuses_lexicographic_and_points_at_the_staged_entry_point():
-    from lp2graph.solve import UnsupportedModel
+    from mp2graph.solve import UnsupportedModel
 
     with pytest.raises(UnsupportedModel, match="solve_lexicographic"):
         solve(_lex_model(("c", "t")), Instance(cardinalities={"I": 2}, parameters={}))
@@ -341,7 +341,7 @@ if __name__ == "__main__":
 
 
 def test_solve_stopped_at_a_limit_is_feasible_not_optimal(instance_files, stopped_solver):
-    """PuLP says ``Optimal`` for a time-limited incumbent; lp2graph must not."""
+    """PuLP says ``Optimal`` for a time-limited incumbent; mp2graph must not."""
     f, inst, _ = _spec(next(p for p in instance_files if p.stem == "assignment_4x4"))
     assert solve(f, inst).status == "optimal"  # a proven optimum stays "optimal"
     assert solve(f, inst, solver=stopped_solver).status == "feasible"

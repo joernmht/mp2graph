@@ -28,7 +28,7 @@ there is nothing for pip to fall back to and build. The last upload was
 2024-05-13 — the project is effectively dormant on PyPI.
 
 Because pip resolves an extra atomically, one unresolvable member takes the
-whole extra down. So `pip install "lp2graph[all]"` **failed outright on Python
+whole extra down. So `pip install "mp2graph[all]"` **failed outright on Python
 3.13 on every platform**, denying the user `networkx`, `pyomo`, `pulp`,
 `highspy`, `nltk` and `hdbscan` as well — none of which has any problem. The
 failure surfaces as a bare "no matching distribution found for dgl", which a
@@ -40,7 +40,7 @@ new Python releases". A CI comment does not help someone running `pip install`.
 
 `all` already had the right principle stated for a different case — `gurobi` is
 excluded because it is commercial and licence-gated, "so `pip install
-"lp2graph[all]"` must not fail for a user without a licence". That principle
+"mp2graph[all]"` must not fail for a user without a licence". That principle
 simply had not been applied to platform availability.
 
 ## Decision
@@ -62,8 +62,8 @@ or declare its limit in metadata.**
 
 ## Consequences
 
-- `pip install "lp2graph[all]"` works on 3.11, 3.12 and 3.13.
-- `pip install "lp2graph[dgl]"` installs on 3.13 without pulling DGL; DGL-backed
+- `pip install "mp2graph[all]"` works on 3.11, 3.12 and 3.13.
+- `pip install "mp2graph[dgl]"` installs on 3.13 without pulling DGL; DGL-backed
   export raises the ADR-0007 `ImportError` naming the extra. This is a quiet
   behaviour change on 3.13 only, where the previous behaviour was a failed
   install.

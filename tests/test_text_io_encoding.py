@@ -3,7 +3,7 @@
 Compatibility (ISO/IEC 25010 -> interoperability). ``open()``,
 ``Path.read_text()`` and ``Path.write_text()`` follow the *locale*
 encoding. On Linux that is UTF-8 in practice (PEP 538/540 coerce the C
-locale), so an omission is invisible here -- but lp2graph is a library
+locale), so an omission is invisible here -- but mp2graph is a library
 other people install, and it emits the canonical LaTeX/JSON that the
 mining corpus is made of. Under a cp1252 default (the Windows norm) a
 read silently *mojibakes* every non-ASCII string rather than raising,

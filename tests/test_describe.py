@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph import describe, load
+from mp2graph import describe, load
 
 
 def test_describe_is_deterministic(formulation_files):
@@ -38,7 +38,7 @@ def test_describe_mentions_every_constraint(formulation_files):
 
 
 def test_describe_renders_data_tables():
-    from lp2graph.solve.instance import Instance  # pulp-free
+    from mp2graph.solve.instance import Instance  # pulp-free
 
     f = load("formulations/constraints/assignment.json")
     inst = Instance(

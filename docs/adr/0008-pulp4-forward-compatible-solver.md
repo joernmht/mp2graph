@@ -90,9 +90,9 @@ exists; constraint names come back as `_C1`, `_C2`. The migration above covered
 `add_variable` and the `COIN_CMD`-first lookup, not these. The first CI run that
 resolved 4.0.0 (optional-backends job, 2026-10-04) failed in the grounder, the
 interop round trips and the object-API tests, and so did every fresh
-`pip install "lp2graph[solver]"`.
+`pip install "mp2graph[solver]"`.
 
-Until the back-end is ported (issue #65), the `solver` and `all` extras pin
+Until the back-end is ported (issue lp2graph#65), the `solver` and `all` extras pin
 `pulp>=2.8,<4`. The cap is the decision of this addendum; the port keeps the
 constraints of the original decision (3.x keeps working, determinism and
 `SolveResult` values unchanged) and lifts it.

@@ -17,7 +17,7 @@ own private extension table:
 They had already drifted. `validation/detect.py` described its own table as
 "superset of mining.ingest's table: adds .json" — the duplication was known,
 documented in a comment, and unenforceable. The consequence was not cosmetic:
-**`mining.ingest.ingest()` could not ingest lp2graph's own canonical `.json`**,
+**`mining.ingest.ingest()` could not ingest mp2graph's own canonical `.json`**,
 so the M1 corpus front-end was unable to re-ingest formulations an earlier
 pass had already canonicalized — the exact operation corpus assembly needs.
 
@@ -27,7 +27,7 @@ expressed as a table.
 
 ## Decision
 
-**`lp2graph.formats` is the single source of truth for format identity.** It
+**`mp2graph.formats` is the single source of truth for format identity.** It
 owns `FORMATS`, `EXT_FMT`, `FMT_ALIASES` and the sniffable subsets; every
 other layer imports from it and adds no table of its own.
 
@@ -49,7 +49,7 @@ registry**. Third-party code cannot register a format at runtime.
 
 ## Consequences
 
-- Extending lp2graph to a new format requires editing the package (a source
+- Extending mp2graph to a new format requires editing the package (a source
   change and a release), not just installing a plug-in. Accepted: this is a
   determinism-critical library, and reproducibility outranks extensibility
   here.

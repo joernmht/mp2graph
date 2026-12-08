@@ -1,19 +1,19 @@
 """Example 4: export a ground view to a PyG HeteroData object.
 
-Requires the ``pyg`` extra: ``pip install lp2graph[pyg]``.
+Requires the ``pyg`` extra: ``pip install mp2graph[pyg]``.
 """
 
 from __future__ import annotations
 
 import sys
 
-from lp2graph import load
-from lp2graph.views import ground
+from mp2graph import load
+from mp2graph.views import ground
 
 
 def main() -> None:
     try:
-        from lp2graph.export.pyg import to_pyg
+        from mp2graph.export.pyg import to_pyg
     except ImportError as exc:
         print(f"PyG export unavailable: {exc}")
         sys.exit(1)

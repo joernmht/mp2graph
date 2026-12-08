@@ -1,4 +1,4 @@
-"""Scaling benchmark for lp2graph's size-sensitive paths (ADR-0017).
+"""Scaling benchmark for mp2graph's size-sensitive paths (ADR-0017).
 
 Not a test: wall-clock numbers depend on the machine, so CI asserts
 *behaviour* (exactness, determinism) and this script measures *cost*. Run it
@@ -21,12 +21,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from lp2graph import load
-from lp2graph.interop.lp_format import from_lp_string
-from lp2graph.interop.mps import from_mps_string, to_mps_string
-from lp2graph.metrics.structural import structural_summary
-from lp2graph.validation.pipeline import validate_text
-from lp2graph.views import ground
+from mp2graph import load
+from mp2graph.interop.lp_format import from_lp_string
+from mp2graph.interop.mps import from_mps_string, to_mps_string
+from mp2graph.metrics.structural import structural_summary
+from mp2graph.validation.pipeline import validate_text
+from mp2graph.views import ground
 
 ROOT = Path(__file__).resolve().parents[1]
 

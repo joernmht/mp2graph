@@ -5,7 +5,7 @@
 
 ## Context
 
-`lp2graph` mines published LP/MILP formulations into a reproducible dataset and
+`mp2graph` mines published LP/MILP formulations into a reproducible dataset and
 taxonomy (Paper 1). Every artefact the library emits — graphs, LaTeX, metrics,
 mining records — is downstream of research claims, so byte-for-byte
 reproducibility across runs, machines, and Python versions is a correctness

@@ -1,7 +1,7 @@
-"""Smoke tests for the ``lp2graph`` command-line entry point.
+"""Smoke tests for the ``mp2graph`` command-line entry point.
 
 ``cli.main`` is the console-script registered in ``pyproject.toml``
-(``lp2graph = "lp2graph.cli:main"``) yet had no test coverage: this file
+(``mp2graph = "mp2graph.cli:main"``) yet had no test coverage: this file
 exercises every solver-free subcommand end-to-end through ``main(argv)``
 (no subprocess), so a regression in argument wiring or a subcommand body is
 caught by the suite rather than only in the field. The solver subcommand is
@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from lp2graph.cli import main
+from mp2graph.cli import main
 
 ASSIGNMENT = "formulations/constraints/assignment.json"
 PESP = "formulations/constraints/mip_2_8_pesp.json"
@@ -103,7 +103,7 @@ def test_deterministic_metrics_output(capsys):
 
 def test_solve_matches_known_optimum(capsys):
     pytest.importorskip("pulp")
-    inst = "corpus/validation/codec_pipeline/instances/assignment_4x4.json"
+    inst = "benchmarks/codec_pipeline/instances/assignment_4x4.json"
     import json as _json
     from pathlib import Path
 

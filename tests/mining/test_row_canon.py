@@ -8,10 +8,10 @@ and, above all, what it must leave untouched.
 
 from __future__ import annotations
 
-from lp2graph.codec import to_canonical_latex
-from lp2graph.mining.ingest import ingest_latex, normalize_latex
-from lp2graph.mining.ingest.result import IngestionResult
-from lp2graph.mining.ingest.row_canon import outline_row, scan_symbols
+from mp2graph.codec import to_canonical_latex
+from mp2graph.mining.ingest import ingest_latex, normalize_latex
+from mp2graph.mining.ingest.result import IngestionResult
+from mp2graph.mining.ingest.row_canon import outline_row, scan_symbols
 
 _HEADER = """%@ meta id=t family=milp schema=0.1.0
 %@ name :: t
@@ -476,7 +476,7 @@ def test_an_objective_stated_twice_is_read_from_the_statement_that_parses():
 
 
 def test_reading_aids_see_through_fractions_but_not_into_set_differences():
-    from lp2graph.mining.ingest.row_canon import denominator_names, scan_symbols
+    from mp2graph.mining.ingest.row_canon import denominator_names, scan_symbols
 
     row = r"& Z = w \cdot \frac{Y}{N} + a_{i} / T , \forall k \in \mathcal{K} / K"
     assert denominator_names(row) == ["N", "T"]  # K / K in the tail is a set difference

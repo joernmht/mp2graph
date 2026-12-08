@@ -1,18 +1,18 @@
-"""Unit tests for the grounded-model hub (`lp2graph.interop._grounded`)."""
+"""Unit tests for the grounded-model hub (`mp2graph.interop._grounded`)."""
 
 from __future__ import annotations
 
 import _models
 import pytest
 
-from lp2graph.core.model import (
+from mp2graph.core.model import (
     ConstraintTemplate,
     Formulation,
     Objective,
     Term,
     VariableTemplate,
 )
-from lp2graph.interop._grounded import (
+from mp2graph.interop._grounded import (
     GroundedModel,
     GroundedVar,
     InteropError,
@@ -85,7 +85,7 @@ def test_template_model_grounds_through_pulp():
     assert len(gm.variables) == 4
     assert all(v.domain == "binary" for v in gm.variables)
     assert len(gm.constraints) == 4  # 2 rows + 2 cols
-    from lp2graph.solve.grounder import solve
+    from mp2graph.solve.grounder import solve
 
     assert solve(f, inst).objective == pytest.approx(3.0)
 

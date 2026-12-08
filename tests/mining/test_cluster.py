@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lp2graph import load
-from lp2graph.mining.cluster import (
+from mp2graph import load
+from mp2graph.mining.cluster import (
     CN,
     UNASSIGNED,
     ClusterConfig,
@@ -15,8 +15,8 @@ from lp2graph.mining.cluster import (
     silhouette_score,
     stability_report,
 )
-from lp2graph.mining.cluster.agglomerative import agglomerative
-from lp2graph.mining.homologize import (
+from mp2graph.mining.cluster.agglomerative import agglomerative
+from mp2graph.mining.homologize import (
     ConceptVectorizer,
     build_vocabulary,
     concept_bag,
@@ -191,8 +191,8 @@ def test_stability_report_emitted() -> None:
     lvl = tax.level_c
     docs = None
     # Rebuild vectors for the C level to feed the stability report.
-    from lp2graph.mining.cluster.taxonomy import _referenced_variable_ids
-    from lp2graph.mining.homologize.entity import signature_documents
+    from mp2graph.mining.cluster.taxonomy import _referenced_variable_ids
+    from mp2graph.mining.homologize.entity import signature_documents
 
     sig = signature_documents(lvl.entities)
     ref_map: dict[str, list[str]] = {}
@@ -281,7 +281,7 @@ def _naive_distance_matrix(vectors):
 def test_cached_agglomerative_equals_the_naive_definition_including_ties() -> None:
     import random
 
-    from lp2graph.mining.cluster.distance import distance_matrix
+    from mp2graph.mining.cluster.distance import distance_matrix
 
     for seed in range(12):
         rng = random.Random(seed)

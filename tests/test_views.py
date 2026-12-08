@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
-from lp2graph.views import ground, hybrid, schema
+from mp2graph import load
+from mp2graph.views import ground, hybrid, schema
 
 
 def test_schema_view_basic_structure(formulation_files: list[Path]) -> None:
@@ -202,7 +202,7 @@ def test_validation_rejects_where_with_wrong_shape(tmp_path) -> None:
     }
     p = tmp_path / "bad_where.json"
     p.write_text(json.dumps(bad), encoding="utf-8")
-    from lp2graph.core.validate import ValidationError
+    from mp2graph.core.validate import ValidationError
 
     with pytest.raises(ValidationError) as e:
         load(p)
@@ -229,8 +229,8 @@ def test_pesp_schema_view_has_no_isolated_nodes() -> None:
 
 def test_schema_constraint_carries_rhs_literal() -> None:
     """Literals have no node or edge; their net value sits on the constraint node."""
-    from lp2graph.core.model import Formulation
-    from lp2graph.views import schema
+    from mp2graph.core.model import Formulation
+    from mp2graph.views import schema
 
     def row(name, lhs, rhs):
         return {"name": name, "comparator": "eq", "lhs": lhs, "rhs": rhs}

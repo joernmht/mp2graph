@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph.core.model import (
+from mp2graph.core.model import (
     ConstraintTemplate,
     Formulation,
     Index,
@@ -23,7 +23,7 @@ from lp2graph.core.model import (
     Term,
     VariableTemplate,
 )
-from lp2graph.solve.instance import Instance
+from mp2graph.solve.instance import Instance
 
 EMPTY = Instance(cardinalities={})
 
@@ -238,7 +238,7 @@ def solve_cbc(f: Formulation) -> float:
     """Ground + solve a flat formulation with CBC; return the objective."""
     pulp = pytest.importorskip("pulp")
     del pulp
-    from lp2graph.solve.grounder import solve
+    from mp2graph.solve.grounder import solve
 
     result = solve(f, EMPTY)
     assert result.status == "optimal", result

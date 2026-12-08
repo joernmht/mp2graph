@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
-from lp2graph.codec import from_canonical_latex, to_canonical_latex
-from lp2graph.mining import REWRITE_RULES_VERSION
-from lp2graph.mining.ingest import (
+from mp2graph import load
+from mp2graph.codec import from_canonical_latex, to_canonical_latex
+from mp2graph.mining import REWRITE_RULES_VERSION
+from mp2graph.mining.ingest import (
     IngestionResult,
     from_pyomo,
     ingest,
@@ -206,7 +206,7 @@ def test_gams_file_ingests_to_validated_formulation(tmp_path):
 
 
 def test_unwrap_raises_on_failure():
-    from lp2graph.mining.ingest import IngestionError
+    from mp2graph.mining.ingest import IngestionError
 
     result = IngestionResult.single_failure(source="x", stage="unsupported", message="nope")
     with pytest.raises(IngestionError):
@@ -338,7 +338,7 @@ def test_greek_rewrite_is_deterministic():
 
 # ---------------------------------------------------------------------------
 # M1b rule batch rewrite-2026.08.1: \times, sum_merge, accents, primes
-# (lp2graph issues #52-#57; corpus evidence in the 2026-08 sprint)
+# (lp2graph#52 to lp2graph#57; corpus evidence in the 2026-08 sprint)
 # ---------------------------------------------------------------------------
 
 
@@ -450,7 +450,7 @@ def _probe(*rows: str) -> IngestionResult:
 
 
 def test_subscripted_coefficient_resolves_via_binder_index():
-    # Issue #52 acceptance probe: the binder carries the index, so w_{e}
+    # Issue lp2graph#52 acceptance probe: the binder carries the index, so w_{e}
     # resolves to the bare parameter w.
     r = _probe(r"  \min\quad & \sum_{e \in \mathcal{E}} w_{e} \cdot x_{e} \tag{cost} \\")
     assert r.ok, r.failures
@@ -611,7 +611,7 @@ def test_juxtaposed_second_factor_is_refused_not_dropped():
 
 
 def test_declared_constant_subscript_parses_as_element_reference():
-    # Issue #54: with the family declared, t_{0}-style refs are legal
+    # Issue lp2graph#54: with the family declared, t_{0}-style refs are legal
     # bindings (expr '0'); only undeclared symbols get the named error.
     r = _probe(_PROBE_OBJ, r"  & b_{0} \le u \tag{cap} \\")
     assert r.ok, r.failures
@@ -626,7 +626,7 @@ def test_undeclared_constant_subscript_gets_a_named_error():
 
 # ---------------------------------------------------------------------------
 # M1b rule batch rewrite-2026.09.0: declaration-driven script resolution
-# (issues #62 regression, #63; corpus evidence: 49 + 21 of 220 failing papers
+# (issues lp2graph#62 regression, lp2graph#63; corpus evidence: 49 + 21 of 220 failing papers
 # in the 2026-09 promote re-run stall on superscripts and label subscripts)
 # ---------------------------------------------------------------------------
 
@@ -695,7 +695,7 @@ def test_label_subscripts_fold_into_plain_names():
         r"h_{min} + Z_{1} + z_{1} + t_{0} + x_{i, \mathit{dep}} + f_{cost}"
         r" \forall i \in \mathcal{I}"
     )
-    # t is declared with a shape, so t_{0} is a fixed-element reference (#54)
+    # t is declared with a shape, so t_{0} is a fixed-element reference (lp2graph#54)
     # and stays; Z_{1}/z_{1} have no shape and become plain names.
     assert row.startswith(r"h_min + Z_1 + z_1 + t_{0} + x_dep_{i} + f_cost")
     assert "label_subscript" in fired
@@ -730,7 +730,7 @@ def test_script_rules_never_touch_the_header_or_binders():
 
 
 def test_unbraced_subscript_regression_round_trips():
-    # Issue #62: B_u \cdot w_u used to ingest as a literal term with a string
+    # Issue lp2graph#62: B_u \cdot w_u used to ingest as a literal term with a string
     # coefficient and not round-trip. Now the scripts brace against the
     # declarations and the row is the ordinary bound product.
     r = _probe(r"  \min\quad & \sum_{e \in \mathcal{E}} w_e \cdot x_e \tag{cost} \\")
@@ -791,7 +791,7 @@ def test_script_rules_leave_header_less_snippets_alone():
 
 
 # ---------------------------------------------------------------------------
-# rewrite-2026.09.2 / codec: the row conventions the corpus writes (issue #64)
+# rewrite-2026.09.2 / codec: the row conventions the corpus writes (issue lp2graph#64)
 # ---------------------------------------------------------------------------
 
 
@@ -1075,7 +1075,7 @@ def test_a_sign_above_a_symbol_is_part_of_its_name():
 
 
 def test_bound_letters_reads_every_binder_form():
-    from lp2graph.mining.ingest.latex_normalizer import bound_letters
+    from mp2graph.mining.ingest.latex_normalizer import bound_letters
 
     body = (
         r"\sum_{i \in I} x_{i} + \sum_{k = 1}^{n} y_{k} \le 1 \forall \left(a , b\right) \in E , "

@@ -1,10 +1,10 @@
 """One reading of an aggregation's loops, shared by emitter, ground view and grounder.
 
-Regression tests for issue #60 (the grounder ignored ``operator_over``) and for
+Regression tests for issue lp2graph#60 (the grounder ignored ``operator_over``) and for
 the defects found with it: the ground view dropped every summed term and wired
 pair variables to the diagonal, the emitter printed unparseable or re-bound
 binders and dropped the binder of a summed constant, and the hybrid view lost
-one of two same-family bindings. Issue #61 (a where-predicate parameter had no
+one of two same-family bindings. Issue lp2graph#61 (a where-predicate parameter had no
 edge) is covered at the end.
 """
 
@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import pytest
 
-from lp2graph import from_canonical_latex, to_canonical_latex
-from lp2graph.core.model import Binding, Term
-from lp2graph.core.scope import (
+from mp2graph import from_canonical_latex, to_canonical_latex
+from mp2graph.core.model import Binding, Term
+from mp2graph.core.scope import (
     AggregationError,
     Loop,
     aggregation_loops,
     binder_loops,
     binding_base,
 )
-from lp2graph.views import ground, hybrid, schema
+from mp2graph.views import ground, hybrid, schema
 
 _HEADER = r"""%@ meta id=scope_probe family=milp schema=0.1.0
 %@ name :: scope probe
@@ -109,12 +109,12 @@ def test_binder_and_shape_disagreeing_is_refused_for_evaluation() -> None:
     assert binder_loops(t, ()) == (Loop("K", "k"),)
 
 
-# --- solver back-end (issue #60) ------------------------------------------------
+# --- solver back-end (issue lp2graph#60) ------------------------------------------------
 
 
 def test_sum_over_a_family_the_referent_does_not_use_scales() -> None:
     pytest.importorskip("pulp")
-    from lp2graph.solve import Instance, solve
+    from mp2graph.solve import Instance, solve
 
     f = from_canonical_latex(
         _doc(
@@ -133,7 +133,7 @@ def test_sum_over_a_family_the_referent_does_not_use_scales() -> None:
 
 def test_summed_constant_counts_the_elements() -> None:
     pytest.importorskip("pulp")
-    from lp2graph.solve import Instance, solve
+    from mp2graph.solve import Instance, solve
 
     f = from_canonical_latex(
         _doc(
@@ -246,7 +246,7 @@ def test_emitter_binders_round_trip(objective: str, row: str, expected: str) -> 
     assert to_canonical_latex(again) == text
 
 
-# --- schema / hybrid views (issue #61) ------------------------------------------
+# --- schema / hybrid views (issue lp2graph#61) ------------------------------------------
 
 
 def _where_model():

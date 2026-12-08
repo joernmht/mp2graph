@@ -1,4 +1,4 @@
-/* lp2graph demo UI — front-end logic.
+/* mp2graph demo UI — front-end logic.
    No framework, no build. Talks to the FastAPI server in ../server.py. */
 
 const $ = (sel) => document.querySelector(sel);
@@ -31,7 +31,7 @@ let state = {
 };
 
 // API key — kept in localStorage, sent as the X-API-Key header.
-let apiKey = localStorage.getItem("lp2graph_key") || "";
+let apiKey = localStorage.getItem("mp2graph_key") || "";
 
 function authHeaders() {
   return apiKey ? { "X-API-Key": apiKey } : {};
@@ -43,7 +43,7 @@ async function apiFetch(url, opts = {}) {
   const res = await fetch(url, opts);
   if (res.status === 401) {
     apiKey = "";
-    localStorage.removeItem("lp2graph_key");
+    localStorage.removeItem("mp2graph_key");
     state.authRequired = true;
     showKeyBar("That API key was rejected — paste a valid one.");
     throw new Error("unauthorized");
@@ -120,7 +120,7 @@ function bindKeyBar() {
       return;
     }
     apiKey = v;
-    localStorage.setItem("lp2graph_key", v);
+    localStorage.setItem("mp2graph_key", v);
     els.keyBar.hidden = true;
     els.keyMsg.textContent = "";
     setStatus("unlocked");

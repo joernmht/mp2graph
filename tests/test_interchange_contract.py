@@ -7,8 +7,8 @@ true for that contract to mean anything, and neither was tested before
 ADR-0013:
 
 1. **It ships.** Until v0.3.1 the wheel contained no data files at all
-   (verified against the published ``lp2graph-0.3.0-py3-none-any.whl``), so
-   ``pip install lp2graph`` handed a user the reader but not the
+   (verified against the published ``mp2graph-0.3.0-py3-none-any.whl``), so
+   ``pip install mp2graph`` handed a user the reader but not the
    specification -- while still forcing them to install ``jsonschema``,
    which no module in ``src/`` imported.
 2. **The library agrees with it.** A contract the implementation does not
@@ -28,8 +28,8 @@ from typing import Any
 import jsonschema
 import pytest
 
-from lp2graph import canonical_schema, canonical_schema_path, loads
-from lp2graph.core.validate import ValidationError
+from mp2graph import canonical_schema, canonical_schema_path, loads
+from mp2graph.core.validate import ValidationError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,7 +52,7 @@ def test_accessor_is_cached_and_matches_the_repo_copy() -> None:
 def test_wheel_is_configured_to_ship_the_schema() -> None:
     """The force-include mapping is the only thing putting the schema in the wheel.
 
-    ``[tool.hatch.build.targets.wheel] packages`` copies ``src/lp2graph``
+    ``[tool.hatch.build.targets.wheel] packages`` copies ``src/mp2graph``
     only, so without this mapping the data file is silently dropped from
     every wheel -- which is exactly what shipped in v0.3.0.
     """
@@ -60,7 +60,7 @@ def test_wheel_is_configured_to_ship_the_schema() -> None:
     wheel = cfg["tool"]["hatch"]["build"]["targets"]["wheel"]
     mapping = wheel.get("force-include", {})
     assert mapping.get("schema/canonical.schema.json") == (
-        "lp2graph/schema/canonical.schema.json"
+        "mp2graph/schema/canonical.schema.json"
     ), "the wheel must force-include the canonical schema (ADR-0013)"
 
 
@@ -182,7 +182,7 @@ def test_a_dumped_catalog_model_loads_back(formulation_files: list[Path]) -> Non
     enforcing it every formulation written with ``model_dump`` was refused on
     reload: the lab's 18 promoted corpus models stopped loading.
     """
-    from lp2graph import load
+    from mp2graph import load
 
     for path in formulation_files:
         f = load(path)
@@ -190,7 +190,7 @@ def test_a_dumped_catalog_model_loads_back(formulation_files: list[Path]) -> Non
 
 
 def test_unset_optional_fields_round_trip() -> None:
-    from lp2graph.core.model import (
+    from mp2graph.core.model import (
         Binding,
         ConstraintTemplate,
         Formulation,

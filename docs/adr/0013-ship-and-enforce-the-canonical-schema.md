@@ -7,7 +7,7 @@
 
 `schema/canonical.schema.json` is the *published contract* of the canonical
 formulation format. It carries a stable `$id`
-(`https://github.com/joernmht/lp2graph/schema/canonical.schema.json`),
+(`https://github.com/joernmht/mp2graph/schema/canonical.schema.json`),
 `docs/data-model.md` and `README.md` point readers at it, and third parties are
 expected to validate their artifacts against it. ADR-0011 makes the canonical
 `Formulation` the interchange pivot for every other format; this schema is how
@@ -17,10 +17,10 @@ Three facts about it were all true at the same time, and together they made the
 contract decorative:
 
 1. **It was not in the wheel.** `[tool.hatch.build.targets.wheel]` lists
-   `packages = ["src/lp2graph"]`, and the schema lives at the repo *root*, so it
+   `packages = ["src/mp2graph"]`, and the schema lives at the repo *root*, so it
    was included in the sdist and dropped from every wheel. Verified against the
-   published artifact: `lp2graph-0.3.0-py3-none-any.whl` contains **zero** JSON
-   files. Since v0.3.0 (PyPI, 2026-07-11) the normal way to obtain lp2graph has
+   published artifact: `mp2graph-0.3.0-py3-none-any.whl` contains **zero** JSON
+   files. Since v0.3.0 (PyPI, 2026-07-11) the normal way to obtain mp2graph has
    been `pip install`, which therefore delivered the reader but not the
    specification, and offered no API to reach it.
 
@@ -59,11 +59,11 @@ the document is accepted. The conformance check therefore had to be
 and is enforced on every document that enters the library.**
 
 1. `[tool.hatch.build.targets.wheel.force-include]` maps
-   `schema/canonical.schema.json` to `lp2graph/schema/canonical.schema.json`.
+   `schema/canonical.schema.json` to `mp2graph/schema/canonical.schema.json`.
    The repo-root copy stays the single source of truth so the public `$id` URL
    does not move; there is exactly one copy in the source tree.
-2. `lp2graph.schema` exposes `canonical_schema()` (parsed, `lru_cache`d) and
-   `canonical_schema_path()`, both re-exported from `lp2graph`. They prefer the
+2. `mp2graph.schema` exposes `canonical_schema()` (parsed, `lru_cache`d) and
+   `canonical_schema_path()`, both re-exported from `mp2graph`. They prefer the
    packaged copy and fall back to the repo-root copy so a `PYTHONPATH=src`
    source checkout — the documented dev setup — also resolves.
 3. `core/loader.loads()` validates against the JSON Schema **before** pydantic,
@@ -77,8 +77,8 @@ and is enforced on every document that enters the library.**
 
 ## Consequences
 
-- `pip install lp2graph` now delivers the specification, and
-  `lp2graph.canonical_schema()` is the supported way to reach it. Verified
+- `pip install mp2graph` now delivers the specification, and
+  `mp2graph.canonical_schema()` is the supported way to reach it. Verified
   against a built wheel installed into a clean prefix.
 - The two accept/reject disagreements above are closed. `tests/
   test_interchange_contract.py` asserts agreement in *both* directions over a

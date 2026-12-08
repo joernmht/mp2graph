@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
+from mp2graph import load
 
 pytest.importorskip("networkx")
 
-from lp2graph.mining.isomorphism import (
+from mp2graph.mining.isomorphism import (
     are_isomorphic,
     cluster_isomorphism,
     clusters_from_labels,
@@ -50,7 +50,7 @@ def test_renamed_copy_is_isomorphic() -> None:
 def test_structurally_different_not_isomorphic() -> None:
     forms = _all_formulations()
     # Find two formulations with different node counts → cannot be isomorphic.
-    from lp2graph.mining.isomorphism import schema_nx
+    from mp2graph.mining.isomorphism import schema_nx
 
     sizes = {f.id: schema_nx(f).number_of_nodes() for f in forms}
     ids = sorted(sizes)
@@ -77,7 +77,7 @@ def test_single_cluster_report_fields() -> None:
 
 def test_mixed_cluster_rate() -> None:
     forms = _all_formulations()
-    from lp2graph.mining.isomorphism import schema_nx
+    from mp2graph.mining.isomorphism import schema_nx
 
     sizes = {f.id: schema_nx(f).number_of_nodes() for f in forms}
     base = forms[0]

@@ -1,7 +1,7 @@
-# Software stack — lp2graph
+# Software stack — mp2graph
 
 Reference for the languages, runtimes, libraries, entry points, and
-build/test/CI commands of `lp2graph`. Maintained by the nightly quality pass;
+build/test/CI commands of `mp2graph`. Maintained by the nightly quality pass;
 update when reality drifts. Last reviewed: 2026-10-19.
 
 ## Language & runtime
@@ -25,7 +25,7 @@ Imported *inside* the function that needs them so the package imports with only
 the two core deps. Tests gate these paths with `pytest.importorskip("<dep>")`,
 and each is listed in `[[tool.mypy.overrides]]` `ignore_missing_imports`.
 
-Load them through **`lp2graph._optional.require(module, feature=...)`**, which
+Load them through **`mp2graph._optional.require(module, feature=...)`**, which
 raises the `ImportError` naming the extra that ADR-0007 clause 3 requires.
 `_optional._EXTRA_FOR` maps import name → extra and is asserted against
 `pyproject.toml` by `tests/test_optional_deps.py`, so an extra can never be
@@ -59,7 +59,7 @@ PyPI whenever the CI matrix gains a Python version.
 > fails if any PuLP `DeprecationWarning` reappears. **Floor `pulp>=3.3.1`**:
 > `add_variable` first shipped in 3.3.1, so the earlier `>=2.8` floor broke
 > every solve on 2.8–3.3.0. CI's `min-pulp` job installs the declared floor.
-> The ceiling `<4` stays until the PuLP 4.0 port (issue #65).
+> The ceiling `<4` stays until the PuLP 4.0 port (issue lp2graph#65).
 
 ## Architecture (single source of truth → derived views)
 
@@ -87,13 +87,13 @@ current.
 
 ## Entry points
 
-- **CLI:** `lp2graph = "lp2graph.cli:main"` (`[project.scripts]`); also
-  `python -m lp2graph.cli`. Subcommands: `validate`, `view`, `render`,
+- **CLI:** `mp2graph = "mp2graph.cli:main"` (`[project.scripts]`); also
+  `python -m mp2graph.cli`. Subcommands: `validate`, `view`, `render`,
   `metrics`, `export` (`networkx`/`pyg`/`dgl`/`latex`/`pyomo`), `latex`
   (graph→text), `parse` (text→graph), `describe` (NL), `solve` (ground +
   MILP). `main(argv)` returns an int exit code and is exercised in-process by
   `tests/test_cli.py`.
-- **Library:** top-level `lp2graph` re-exports `Formulation`, `load`/`loads`,
+- **Library:** top-level `mp2graph` re-exports `Formulation`, `load`/`loads`,
   `validate`/`ValidationError`, `describe`, and the codec.
 - **Docs site:** MkDocs (`mkdocs.yml`), built `--strict`.
 
@@ -106,7 +106,7 @@ local tooling with `PYTHONPATH=src`:
 PYTHONPATH=src python3 -m pytest -q                 # full suite (467 passed, 12 skipped here)
 PYTHONPATH=src python3 -m ruff check src tests      # lint (line-length 100)
 PYTHONPATH=src python3 -m ruff format --check src tests   # format gate
-PYTHONPATH=src python3 -m mypy                      # mypy --strict (src/lp2graph)
+PYTHONPATH=src python3 -m mypy                      # mypy --strict (src/mp2graph)
 mkdocs build --strict                               # docs
 PYTHONPATH=src python3 benchmarks/scaling.py        # cost of size-sensitive paths (ADR-0017; not in CI)
 # the ASCII-locale run CI's `c-locale` job does (ADR-0015):
@@ -120,9 +120,9 @@ PYTHONPATH=src PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 LC_ALL=C python3 -m pytest -q
 
   | Job | What it gates |
   |---|---|
-  | `lint` | `ruff check` → `ruff format --check` → `mypy src/lp2graph`, once on py3.12 |
+  | `lint` | `ruff check` → `ruff format --check` → `mypy src/mp2graph`, once on py3.12 |
   | `test` | `pytest --cov` + CLI schema validation, matrix {ubuntu, macos} × py{3.11, 3.12, 3.13} |
-  | `wheel` | builds a real wheel, asserts `lp2graph/schema/canonical.schema.json` is inside, installs it, calls `canonical_schema()` (ADR-0013) |
+  | `wheel` | builds a real wheel, asserts `mp2graph/schema/canonical.schema.json` is inside, installs it, calls `canonical_schema()` (ADR-0013) |
   | `c-locale` | the suite under `PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 LC_ALL=C` (ADR-0015) |
   | `backends` | `[dev,solver,pyomo,mining]` on py3.12; fails if an optional backend still skips for a missing dep |
 
@@ -178,13 +178,13 @@ there would only surface on a manual run. See the quality backlog (2026-07-15).
 
 ## Build backend & packaging
 
-- `hatchling>=1.21`; wheel packages `src/lp2graph`. Version `0.6.1`
+- `hatchling>=1.21`; wheel packages `src/mp2graph`. Version `0.6.1`
   (`Development Status :: 3 - Alpha`). License Apache-2.0.
 - **Packaged data:** `schema/canonical.schema.json` is mapped into the wheel at
-  `lp2graph/schema/canonical.schema.json` by
-  `[tool.hatch.build.targets.wheel.force-include]`. `packages = ["src/lp2graph"]`
+  `mp2graph/schema/canonical.schema.json` by
+  `[tool.hatch.build.targets.wheel.force-include]`. `packages = ["src/mp2graph"]`
   alone silently drops it — the published v0.3.0 wheel contains **zero** JSON
-  files — so reach it only through `lp2graph.canonical_schema()` /
+  files — so reach it only through `mp2graph.canonical_schema()` /
   `canonical_schema_path()`, never by path arithmetic from `__file__`
   (ADR-0013). The repo-root copy remains the single source of truth because its
   `$id` URL is public; the accessor falls back to it for `PYTHONPATH=src`

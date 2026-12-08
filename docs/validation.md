@@ -1,12 +1,12 @@
 # Validating generated models
 
-`lp2graph.validation` answers the question an LLM (or its harness) asks
+`mp2graph.validation` answers the question an LLM (or its harness) asks
 about its own output: **"is the LP/MILP I just generated well-formed,
 complete, and solvable?"** It accepts raw text in any supported format,
 detects and repairs the usual faults of generated output, and returns a
 structured report. It never raises on bad input.
 
-Where [`lp2graph.validate`](data-model.md) checks the cross-reference
+Where [`mp2graph.validate`](data-model.md) checks the cross-reference
 invariants of an already-parsed canonical model, this pipeline covers the
 whole journey from untrusted text to a solver verdict.
 
@@ -15,16 +15,16 @@ whole journey from untrusted text to a solver verdict.
 Command line (exit code 0 unless the verdict is `invalid`):
 
 ```bash
-lp2graph validate model.lp                  # any of .json/.tex/.lp/.mps/.gms/.mod/.jl
-lp2graph validate answer.txt --json         # unknown extension: format is sniffed
-lp2graph validate model.tex --no-solve      # structural checks only
-lp2graph validate model.json --instance data.json --solver highs
+mp2graph validate model.lp                  # any of .json/.tex/.lp/.mps/.gms/.mod/.jl
+mp2graph validate answer.txt --json         # unknown extension: format is sniffed
+mp2graph validate model.tex --no-solve      # structural checks only
+mp2graph validate model.json --instance data.json --solver highs
 ```
 
 Python:
 
 ```python
-from lp2graph.validation import validate_text
+from mp2graph.validation import validate_text
 
 report = validate_text(llm_output)          # bytes or str; format sniffed
 print(report.summary())                     # human-readable
@@ -37,8 +37,8 @@ core never executes generated code), go through
 [interop](interop.md) first:
 
 ```python
-from lp2graph.interop import from_pulp
-from lp2graph.validation import validate_formulation
+from mp2graph.interop import from_pulp
+from mp2graph.validation import validate_formulation
 
 report = validate_formulation(from_pulp(prob))
 ```
@@ -72,7 +72,7 @@ level `ok`, `warn`, `error`, or `skip`. Any `error` makes the verdict
    is recognized but *not executed*: the report points to
    `interop.from_pulp` / `from_gurobipy` / `from_pyomo`.
 4. **semantics** — the cross-reference invariants of
-   `lp2graph.validate` (undefined entities, mismatched bindings, unknown
+   `mp2graph.validate` (undefined entities, mismatched bindings, unknown
    quantifier indices). Semantic failures are terminal: downstream
    stages are skipped rather than crashed.
 5. **structure** — model-level detectors: completeness (objective + ≥1

@@ -12,7 +12,7 @@ is passed, and a text write with `newline=None` rewrites every `"\n"` as
 locale to UTF-8, and `os.linesep` is already LF — so an omission accumulates
 silently and is felt only by someone running the code elsewhere.
 
-lp2graph is the most exposed of these repos to that trap, for two reasons:
+mp2graph is the most exposed of these repos to that trap, for two reasons:
 
 - It is a **library other people install** (PyPI since v0.3.0), so its callers'
   locales are not ours. Under a cp1252 default (the Windows norm) a read of a
@@ -36,7 +36,7 @@ spec with the locale encoding.
 
 This is the shared convention from `~/.claude/quality/STYLE.md` §5, whose
 reference implementation and rationale live in raiLPminerExperimentation
-(its ADR-0016, 78 encoding + 55 newline call sites). lp2graph was named there as
+(its ADR-0016, 78 encoding + 55 newline call sites). mp2graph was named there as
 the repo to do next, "which emits the canonical LaTeX/JSON these artifacts are
 made of and is the most exposed".
 

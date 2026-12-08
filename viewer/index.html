@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>lp2graph viewer</title>
+<title>mp2graph viewer</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
@@ -102,7 +102,7 @@
 </head>
 <body>
 <header>
-  <h1>lp2graph</h1>
+  <h1>mp2graph</h1>
   <span class="tag">interactive viewer · v0.1.0</span>
 </header>
 <main>
@@ -293,7 +293,7 @@ function deriveCurrent() {
   return deriveGround(state.data, parseInt(state.cardinality) || 3);
 }
 
-// ---------- SVG rendering: mirrors src/lp2graph/render/svg.py
+// ---------- SVG rendering: mirrors src/mp2graph/render/svg.py
 
 const FILL = {
   variable: "#e9f1ff", instance_variable: "#dceaff",

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from lp2graph import load
-from lp2graph.mining.homologize import (
+from mp2graph import load
+from mp2graph.mining.homologize import (
     ConceptVectorizer,
     Vocabulary,
     build_vocabulary,
@@ -176,7 +176,7 @@ def test_signature_documents_are_categorical() -> None:
 def test_constraint_signature_matches_paper_tau() -> None:
     # Paper τ(constraint) = (comparator, quantifier/restriction structure,
     # multiset of referent kinds). Check all three are recovered.
-    from lp2graph.mining.homologize import constraint_signature
+    from mp2graph.mining.homologize import constraint_signature
 
     forms = _all_formulations()
     constrained = [f for f in forms if f.constraints]

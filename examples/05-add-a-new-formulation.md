@@ -72,7 +72,7 @@ variable and add `modulo` bindings on `t`:
 ## 4. Validate
 
 ```bash
-lp2graph validate formulations/constraints/lp_1_7_reduced_cyclic.json
+mp2graph validate formulations/constraints/lp_1_7_reduced_cyclic.json
 ```
 
 If validation fails, the error report lists every issue. Common
@@ -85,7 +85,7 @@ problems:
 ## 5. Eyeball the rendering
 
 ```bash
-lp2graph render formulations/constraints/lp_1_7_reduced_cyclic.json --view hybrid --output preview.svg
+mp2graph render formulations/constraints/lp_1_7_reduced_cyclic.json --view hybrid --output preview.svg
 ```
 
 Open `preview.svg`. The hybrid view should clearly show the modulo

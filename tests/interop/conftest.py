@@ -5,7 +5,7 @@ from __future__ import annotations
 import _models
 import pytest
 
-from lp2graph.core.model import Formulation
+from mp2graph.core.model import Formulation
 
 
 @pytest.fixture(params=_models.KNOWN_MODELS, ids=lambda p: p[0].__name__)

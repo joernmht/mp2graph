@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from lp2graph import load
-from lp2graph.metrics.flags import (
+from mp2graph import load
+from mp2graph.metrics.flags import (
     has_aggregation_operator,
     has_big_m,
     has_integer_vars,
     has_soft_slack,
     presence_flags,
 )
-from lp2graph.metrics.structural import (
+from mp2graph.metrics.structural import (
     constraint_variable_ratio,
     edge_density,
     graph_diameter,
@@ -20,7 +20,7 @@ from lp2graph.metrics.structural import (
     node_counts_by_class,
     structural_summary,
 )
-from lp2graph.views import schema
+from mp2graph.views import schema
 
 
 def test_has_big_m_for_mip_2_1() -> None:
@@ -178,7 +178,7 @@ def _brute_force_diameter(g) -> int:
 def test_graph_diameter_is_exact_and_its_path_realizes_it() -> None:
     import random
 
-    from lp2graph.core.graph import Graph
+    from mp2graph.core.graph import Graph
 
     rng = random.Random(0)
     for _ in range(400):
@@ -198,7 +198,7 @@ def test_graph_diameter_is_exact_and_its_path_realizes_it() -> None:
 
 
 def test_graph_diameter_is_exact_on_ground_views() -> None:
-    from lp2graph.views import ground
+    from mp2graph.views import ground
 
     for name in ("assignment", "mip_2_1_big_m", "mip_2_8_pesp"):
         f = load(f"formulations/constraints/{name}.json")
@@ -214,9 +214,9 @@ def test_graph_diameter_path_does_not_depend_on_the_hash_seed() -> None:
     import sys
 
     code = (
-        "from lp2graph import load\n"
-        "from lp2graph.views import ground\n"
-        "from lp2graph.metrics.structural import graph_diameter\n"
+        "from mp2graph import load\n"
+        "from mp2graph.views import ground\n"
+        "from mp2graph.metrics.structural import graph_diameter\n"
         "for n in ('assignment', 'lp_1_1_fixed_sequence', 'mip_2_4_time_indexed'):\n"
         "    f = load(f'formulations/constraints/{n}.json')\n"
         "    g = ground(f, {i.name: 3 for i in f.indices})\n"

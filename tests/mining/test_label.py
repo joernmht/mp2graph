@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lp2graph import load
-from lp2graph.mining.homologize import corpus_entities
-from lp2graph.mining.label import (
+from mp2graph import load
+from mp2graph.mining.homologize import corpus_entities
+from mp2graph.mining.label import (
     ControlledVocabulary,
     LabelingService,
     LabelStore,
