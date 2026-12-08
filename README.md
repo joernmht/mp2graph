@@ -5,20 +5,35 @@
 [![PyPI](https://img.shields.io/pypi/v/mp2graph.svg)](https://pypi.org/project/mp2graph/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**Typed-graph representation of LP, MIP, and MILP formulations.**
+**MP2Graph** (*mathematical program to graph*) translates optimization models,
+as printed in papers or written as code, into one canonical model and typed
+graphs derived from it, deterministically: the same input gives byte-identical
+output, with no language model anywhere in the procedure. It is the method of
+*Optimization Mining and Genealogy with MP2Graph: A Use Case for Railway
+Rescheduling* (Maurischat and Bešinović; arXiv:2607.11980).
 
-`mp2graph` is a focused library for representing optimization problems as
-typed graphs and deriving multiple views of them — schema, hybrid, and
-ground — from a single canonical data model. It ships:
+`mp2graph` ships:
 
-- A version-stable JSON schema for formulations.
-- Three view derivations that turn a formulation into a typed graph.
-- Structural metrics computed deterministically over the model and views.
-- SVG renderers and a static interactive viewer.
-- Export adapters to PyG, DGL, NetworkX, LaTeX, and Pyomo.
+- A version-stable JSON schema and a frozen pydantic model for formulations.
+- Three view derivations (schema, hybrid, ground) that turn a formulation into a typed graph.
+- A deterministic LaTeX codec, and a reader for printed (non-canonical) LaTeX whose
+  rewrite rules are versioned and recorded with every model they touch.
+- Mining extensions (M1 to M6): ingestion, homologization, clustering, labeling,
+  corpus management, isomorphism reports.
+- Validation, grounding and solving (PuLP/HiGHS/CBC), interop with LP, MPS, GAMS,
+  AMPL, JuMP, Pyomo, PuLP and gurobipy, structural metrics, and graph exports to
+  NetworkX, PyG and DGL.
 
-The core has no solver dependency. Pyomo, JuMP, and friends are optional
-extras.
+The core needs only pydantic and jsonschema; everything heavier is an optional
+extra.
+
+> **Formerly `lp2graph`.** This library was published as
+> [`lp2graph`](https://pypi.org/project/lp2graph/) up to version 0.6 and moved
+> here, with its full history, in version 0.7.0. Replace `import lp2graph` by
+> `import mp2graph` and `lp2graph[...]` by `mp2graph[...]`; nothing else changes.
+> The [`lp2graph`](https://github.com/joernmht/lp2graph) repository now holds
+> LP2Graph as used in the raiLPminer study (an LLM fills a fixed record of a
+> model), a different, earlier approach.
 
 ## Install
 
@@ -127,10 +142,9 @@ See [`docs/data-model.md`](docs/data-model.md) and
 
 ## Status
 
-v0.1 is an alpha. The schema and the canonical model are stable for a
-representative cross-section of formulations; the catalog is in active
-expansion. Tracked open questions live as `open-question` issues so they
-are visible.
+Alpha (0.x): the schema and the canonical model are stable; the reader of
+printed LaTeX grows rule by rule, each rule set versioned
+(`mp2graph.mining.versions`). Open questions are tracked as issues.
 
 ## Documentation
 

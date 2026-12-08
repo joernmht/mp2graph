@@ -6,6 +6,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - not released yet
+
+### Changed
+
+- **BREAKING: the library is renamed MP2Graph** and moves to
+  github.com/joernmht/mp2graph with its full history; the PyPI project is
+  `mp2graph`. The import package is `mp2graph` (`import lp2graph` ->
+  `import mp2graph`), the console script `mp2graph`, the extras are the same
+  (`mp2graph[mining,solver]`). There is no `lp2graph` shim. Behaviour and
+  output are unchanged except for the name in emitted headers
+  (`* mp2graph model <id>`); the interop readers still accept files with the
+  old `lp2graph model <id>` header. The canonical `schema_version` stays
+  `0.1.0`; the schema's `$id` moves to the new repository. Entries below this
+  one describe `lp2graph` releases and keep the names of their time.
+- The codec round-trip suite moves from `corpus/validation/codec_pipeline` to
+  `benchmarks/codec_pipeline`.
+
+### Removed
+
+- `legacy/` (the first-pass copy of the 2025 raiLPminer code) and the
+  exploratory 2026-05 extraction corpus (`corpus/`: 17 code repositories,
+  their categorization and write-up) stay in the lp2graph repository; neither
+  was part of the package.
+
+The changes made in lp2graph after 0.6.0 ship with this release:
+
 ### Added
 
 - **A restriction of a sum over variables is kept as a 0/1 factor** (rule set
@@ -57,6 +83,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   completes the tail in its own spelling.
 
 ## [0.6.0] - 2026-12-07
+
+Tagged (`v0.6.0`) but **never released**: the PyPI release run was cancelled on
+2026-12-08 when the library moved to mp2graph. Its changes ship in 0.7.0.
 
 ### Fixed
 

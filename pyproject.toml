@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mp2graph"
-version = "0.6.1"
-description = "Typed-graph representation of LP, MIP, and MILP formulations."
+version = "0.7.0"
+description = "MP2Graph: printed optimization models as canonical models and typed graphs, deterministically."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -124,7 +124,6 @@ include = [
 line-length = 100
 target-version = "py311"
 src = ["src"]
-extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = [
@@ -151,7 +150,6 @@ python_version = "3.11"
 strict = true
 files = ["src/mp2graph"]
 plugins = ["pydantic.mypy"]
-exclude = ["legacy/"]
 
 [[tool.mypy.overrides]]
 module = ["networkx.*", "torch.*", "torch_geometric.*", "dgl.*", "pyomo.*", "jsonschema.*", "pulp.*", "highspy.*", "nltk.*", "hdbscan.*", "gurobipy.*"]

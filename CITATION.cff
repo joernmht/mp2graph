@@ -1,19 +1,21 @@
 cff-version: 1.2.0
-title: mp2graph
+title: "MP2Graph (mp2graph)"
 message: "If you use this software, please cite it as below."
 type: software
 authors:
-  - name: "mp2graph contributors"
+  - family-names: Maurischat
+    given-names: Jörn
 url: "https://github.com/joernmht/mp2graph"
 repository-code: "https://github.com/joernmht/mp2graph"
 license: Apache-2.0
-version: 0.1.0
-date-released: "2026-05-03"
+version: 0.7.0
 abstract: >-
-  Typed-graph representation of LP, MIP, and MILP formulations. Provides
-  schema-validated canonical models, three view derivations (schema /
-  hybrid / ground), structural metrics, SVG rendering, and export
-  adapters to PyG, DGL, NetworkX, LaTeX, and Pyomo.
+  MP2Graph (mathematical program to graph) translates optimization models,
+  as printed in papers or written as code, into one canonical model and typed
+  graphs derived from it, deterministically. Canonical JSON schema, three view
+  derivations, a LaTeX codec, a versioned reader for printed LaTeX, mining
+  extensions, validation, grounding and solving, interop and graph exports.
+  Formerly published as lp2graph (up to 0.6).
 keywords:
   - optimization
   - linear programming

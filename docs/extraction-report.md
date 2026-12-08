@@ -1,5 +1,11 @@
 # Extraction Report
 
+> **Historical record.** Written when this library was called `lp2graph`; names and
+> paths below are those of that time. The verbatim first-pass extraction
+> (`legacy/extracted_flat/`) stayed in [joernmht/lp2graph](https://github.com/joernmht/lp2graph)
+> when the library moved here as `mp2graph`. The attribution of adapted code
+> (MIT, raiLPminerExperimentation) is unchanged and kept in `NOTICE`.
+
 > **Status:** complete. Bootstrap inspection performed 2026-05-03.
 > Source: [`joernmht/raiLPminerExperimentation`][src] @ `main` (MIT license).
 >

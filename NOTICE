@@ -5,3 +5,7 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Portions are adapted from joernmht/raiLPminerExperimentation, originally
 released under the MIT License (see docs/extraction-report.md).
+
+mp2graph continues the lp2graph library (github.com/joernmht/lp2graph, PyPI
+lp2graph <= 0.6) under a new name, with its full history. lp2graph now holds
+the LP2Graph approach of the raiLPminer study.
