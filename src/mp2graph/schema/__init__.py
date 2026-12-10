@@ -3,8 +3,8 @@
 ``schema/canonical.schema.json`` is the *published contract* of the
 canonical formulation format: it carries a stable ``$id``, third parties
 validate their artifacts against it, and ``docs/data-model.md`` points
-readers at it. Until v0.3.1 it was reachable only from a git checkout --
-the wheel shipped no data files at all, so ``pip install mp2graph`` gave a
+readers at it. Until lp2graph v0.3.1 it was reachable only from a git checkout --
+the wheel shipped no data files at all, so ``pip install lp2graph`` gave a
 user the reader but not the specification, while still forcing them to
 install ``jsonschema``. See ADR-0013.
 

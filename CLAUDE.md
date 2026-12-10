@@ -52,7 +52,8 @@ yours — don't "fix" it in unrelated PRs; only keep `src/` and `tests/` clean.
 
 ## Releasing to PyPI
 
-The package is on PyPI as `mp2graph` (first release v0.3.0, 2026-07-11) via
+The package goes to PyPI as `mp2graph` (not released yet; 0.7.0 will be the first
+release under this name, after lp2graph 0.3.0 to 0.5.0, the first on 2026-07-11) via
 **trusted publishing** (OIDC — no tokens anywhere). `release.yml` publishes
 whatever `main` is at the tag, and CI does **not** gate it, so only release
 when CI on `main` is green:
@@ -61,7 +62,7 @@ when CI on `main` is green:
 2. `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must match the
    pyproject version. `release.yml` builds sdist+wheel, then the publish job
    **waits for Joern's approval** (environment `pypi`: required reviewer
-   joernmht, no admin bypass, `v*.*.*` tags only; since 2026-11-21). GitHub
+   joernmht, no admin bypass, `v*.*.*` tags only; since 2026-12-08). GitHub
    notifies him; a waiting run is expected, not a failure. Tell him it waits.
 3. `gh release create vX.Y.Z --title ... --notes ...` (the workflow does not
    create the GitHub release entry).

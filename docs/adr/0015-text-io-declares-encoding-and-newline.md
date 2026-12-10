@@ -14,7 +14,7 @@ silently and is felt only by someone running the code elsewhere.
 
 mp2graph is the most exposed of these repos to that trap, for two reasons:
 
-- It is a **library other people install** (PyPI since v0.3.0), so its callers'
+- It is a **library other people install** (on PyPI since lp2graph v0.3.0), so its callers'
   locales are not ours. Under a cp1252 default (the Windows norm) a read of a
   UTF-8 file does *not* raise — cp1252 maps almost every byte, so it silently
   mojibakes (`Bešinović` → `BeÅ¡inoviÄ‡`) — while a write of the same content

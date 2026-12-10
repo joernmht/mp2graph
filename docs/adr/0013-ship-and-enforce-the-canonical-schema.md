@@ -19,8 +19,8 @@ contract decorative:
 1. **It was not in the wheel.** `[tool.hatch.build.targets.wheel]` lists
    `packages = ["src/mp2graph"]`, and the schema lives at the repo *root*, so it
    was included in the sdist and dropped from every wheel. Verified against the
-   published artifact: `mp2graph-0.3.0-py3-none-any.whl` contains **zero** JSON
-   files. Since v0.3.0 (PyPI, 2026-07-11) the normal way to obtain mp2graph has
+   published artifact: `lp2graph-0.3.0-py3-none-any.whl` contains **zero** JSON
+   files. Since lp2graph v0.3.0 (PyPI, 2026-07-11) the normal way to obtain the library has
    been `pip install`, which therefore delivered the reader but not the
    specification, and offered no API to reach it.
 

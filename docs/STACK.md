@@ -183,7 +183,7 @@ there would only surface on a manual run. See the quality backlog (2026-07-15).
 - **Packaged data:** `schema/canonical.schema.json` is mapped into the wheel at
   `mp2graph/schema/canonical.schema.json` by
   `[tool.hatch.build.targets.wheel.force-include]`. `packages = ["src/mp2graph"]`
-  alone silently drops it — the published v0.3.0 wheel contains **zero** JSON
+  alone silently drops it — the published lp2graph v0.3.0 wheel contains **zero** JSON
   files — so reach it only through `mp2graph.canonical_schema()` /
   `canonical_schema_path()`, never by path arithmetic from `__file__`
   (ADR-0013). The repo-root copy remains the single source of truth because its

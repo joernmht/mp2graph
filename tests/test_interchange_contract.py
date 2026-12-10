@@ -6,9 +6,9 @@ and ``docs/data-model.md`` points readers at it. Two things have to stay
 true for that contract to mean anything, and neither was tested before
 ADR-0013:
 
-1. **It ships.** Until v0.3.1 the wheel contained no data files at all
-   (verified against the published ``mp2graph-0.3.0-py3-none-any.whl``), so
-   ``pip install mp2graph`` handed a user the reader but not the
+1. **It ships.** Until lp2graph v0.3.1 the wheel contained no data files at all
+   (verified against the published ``lp2graph-0.3.0-py3-none-any.whl``), so
+   ``pip install lp2graph`` handed a user the reader but not the
    specification -- while still forcing them to install ``jsonschema``,
    which no module in ``src/`` imported.
 2. **The library agrees with it.** A contract the implementation does not
@@ -54,7 +54,7 @@ def test_wheel_is_configured_to_ship_the_schema() -> None:
 
     ``[tool.hatch.build.targets.wheel] packages`` copies ``src/mp2graph``
     only, so without this mapping the data file is silently dropped from
-    every wheel -- which is exactly what shipped in v0.3.0.
+    every wheel -- which is exactly what shipped in lp2graph v0.3.0.
     """
     cfg = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     wheel = cfg["tool"]["hatch"]["build"]["targets"]["wheel"]

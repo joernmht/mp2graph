@@ -55,8 +55,8 @@ jobs:
         run: python -m mp2graph.cli validate formulations/constraints/lp_1_1_fixed_sequence.json
 
   # The canonical JSON Schema is the published contract of the interchange
-  # format, and v0.3.0 shipped a wheel containing no data files at all --
-  # `pip install mp2graph` gave users the reader but not the specification.
+  # format, and lp2graph v0.3.0 shipped a wheel containing no data files at all --
+  # `pip install lp2graph` gave users the reader but not the specification.
   # Assert against a real built wheel, because the packaging config is the
   # only thing keeping it in (ADR-0013).
   wheel:
