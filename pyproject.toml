@@ -89,7 +89,7 @@ mp2graph = "mp2graph.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/joernmht/mp2graph"
-Documentation = "https://github.com/joernmht/mp2graph#readme"
+Documentation = "https://joernmht.github.io/mp2graph/"
 Issues = "https://github.com/joernmht/mp2graph/issues"
 Source = "https://github.com/joernmht/mp2graph"
 
