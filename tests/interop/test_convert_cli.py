@@ -69,8 +69,10 @@ def test_convert_pulp_script_runs_to_optimum(tmp_path):
     assert pulp.value(prob.objective) == pytest.approx(44.0)
 
 
-def test_convert_unknown_extension_exits(tmp_path):
+def test_convert_unknown_extension_exits(tmp_path, capsys):
+    # A usage error (exit 2, ADR-0020): reported before anything is read or written.
     src = tmp_path / "m.lp"
     src.write_text(to_lp_string(_models.dantzig()), encoding="utf-8")
-    with pytest.raises(SystemExit, match="cannot write"):
-        main(["convert", str(src), str(tmp_path / "m.xyz")])
+    assert main(["convert", str(src), str(tmp_path / "m.xyz")]) == 2
+    assert "cannot write '.xyz'" in capsys.readouterr().err
+    assert not (tmp_path / "m.xyz").exists()

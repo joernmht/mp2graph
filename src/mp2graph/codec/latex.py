@@ -352,6 +352,11 @@ def from_canonical_latex(text: str) -> Formulation:
     """Parse a document produced by :func:`to_canonical_latex` back into a
     :class:`Formulation`. Deterministic — no model in the loop."""
     ann = _parse_annotations(text)
+    if "meta" not in ann:
+        raise ValueError(
+            "not a canonical-LaTeX document: it carries no '%@ meta' annotation "
+            "(only text written by to_canonical_latex / `mp2graph latex` can be parsed back)"
+        )
     sym = _SymTab()
     for name, info in ann["param"].items():
         sym.param_shape[name] = info["shape"]

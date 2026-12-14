@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **CLI errors are one-line messages with meaningful exit codes** (ADR-0020).
+  A missing file, a malformed `--card`, `--view ground` without sizes, a
+  non-canonical `.tex` to `parse`, a missing optional extra or an unwritable
+  `--output` used to end in a Python traceback with exit 1. Exit codes are now
+  `0` done · `1` input rejected / not solved · `2` usage · `3` precondition
+  missing (nothing written); `--debug` shows the traceback. **`solve` now exits
+  1 when no solution was found** (it exited 0 on an infeasible model).
+  New `--version`; `convert` routes through `mp2graph.formats` (ADR-0012).
+
 ## [0.7.0] - 2026-12-10
 
 ### Changed

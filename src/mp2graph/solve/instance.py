@@ -32,6 +32,11 @@ class Instance:
 
     @staticmethod
     def from_dict(data: Mapping[str, Any]) -> Instance:
+        if not isinstance(data, Mapping):
+            raise ValueError(
+                "instance data must be a JSON object with 'cardinalities' and "
+                f"'parameters', got {type(data).__name__}"
+            )
         cards = {str(k): int(v) for k, v in data.get("cardinalities", {}).items()}
         params = dict(data.get("parameters", {}))
         return Instance(cardinalities=cards, parameters=params)

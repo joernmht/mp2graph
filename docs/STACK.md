@@ -2,7 +2,7 @@
 
 Reference for the languages, runtimes, libraries, entry points, and
 build/test/CI commands of `mp2graph`. Maintained by the nightly quality pass;
-update when reality drifts. Last reviewed: 2026-10-19.
+update when reality drifts. Last reviewed: 2026-12-14.
 
 ## Language & runtime
 
@@ -90,9 +90,16 @@ current.
 - **CLI:** `mp2graph = "mp2graph.cli:main"` (`[project.scripts]`); also
   `python -m mp2graph.cli`. Subcommands: `validate`, `view`, `render`,
   `metrics`, `export` (`networkx`/`pyg`/`dgl`/`latex`/`pyomo`), `latex`
-  (graph→text), `parse` (text→graph), `describe` (NL), `solve` (ground +
-  MILP). `main(argv)` returns an int exit code and is exercised in-process by
-  `tests/test_cli.py`.
+  (graph→text), `parse` (text→graph), `describe` (NL), `convert` (code ⇄
+  graph ⇄ code, routed through `mp2graph.formats`), `solve` (ground + MILP).
+  `build_parser()` + `main(argv) -> int`, exercised in-process by
+  `tests/test_cli.py`, `tests/test_cli_interaction.py` and
+  `tests/interop/test_convert_cli.py`. Top-level `--version` and `--debug`
+  (full traceback). **Exit codes (ADR-0020):** `0` done · `1` input model
+  rejected, or `validate`/`solve` found it invalid/unsolved · `2` usage (bad
+  argument, missing input file, unroutable extension) · `3` precondition
+  missing (optional extra not installed, output not writable), nothing
+  written.
 - **Library:** top-level `mp2graph` re-exports `Formulation`, `load`/`loads`,
   `validate`/`ValidationError`, `describe`, and the codec.
 - **Docs site:** MkDocs (`mkdocs.yml`), built `--strict`.
