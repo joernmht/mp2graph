@@ -10,7 +10,7 @@ as printed in papers or written as code, into one canonical model and typed
 graphs derived from it, deterministically: the same input gives byte-identical
 output, with no language model anywhere in the procedure. It is the method of
 *Optimization Mining and Genealogy with MP2Graph: A Use Case for Railway
-Rescheduling* (Maurischat and Bešinović; arXiv:2607.11980).
+Rescheduling* (Maurischat, Bešinović and Färber; arXiv:2607.11980).
 
 `mp2graph` ships:
 
