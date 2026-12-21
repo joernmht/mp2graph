@@ -270,6 +270,14 @@ class RowContext:
     #: ``False`` for callers that audit or repair declarations: a symbol
     #: written against its declaration is then left as written.
     redeclare: bool = True
+    #: Declared domain of every variable (``binary``, ``non_negative``, ...).
+    domains: dict[str, str] = field(default_factory=dict)
+
+    def domain(self, name: str) -> str:
+        """The domain of a declared or derived variable."""
+        if name in self.derived and self.derived[name][1].startswith("var:"):
+            return self.derived[name][1].split(":", 2)[1]
+        return self.domains.get(name, "continuous")
 
     def shape(self, name: str) -> tuple[str, ...]:
         if name in self.derived:
@@ -1418,6 +1426,10 @@ class _Reader:
                     subs.extend(args)
                     self.i = j + 1
                     continue
+                if subs and len(subs) < len(ctx.shape(name)) and self.holds_letter(inner):
+                    # x_{k} (t + a_{k}) with x declared over two families: the
+                    # bracket is the missing index, never a factor
+                    raise _Refuse(f"{name!r} is called with an argument that is no index")
             if (
                 t.kind == "name"
                 and t.val in ctx.bound
@@ -1439,6 +1451,20 @@ class _Reader:
             if m and pos < len(shape):
                 self.usage.setdefault(m.group(), set()).add(shape[pos])
         return _Sym(name, tuple(subs))
+
+    def holds_letter(self, source: str) -> bool:
+        """Whether an index letter stands by itself in ``source``."""
+        depth = 0
+        for t in _lex(source):
+            if t.kind == "lb":
+                depth += 1
+            elif t.kind == "rb":
+                depth -= 1
+            elif depth or t.kind != "name":
+                continue
+            elif t.val in self.ctx.bound and not self.ctx.is_symbol(t.val):
+                return True
+        return False
 
     def index_like(self, piece: str, *, nested: bool) -> bool:
         """A subscript-position expression: a bound letter (with an offset) or,
@@ -2725,6 +2751,8 @@ def derived_declaration(name: str, shape: tuple[str, ...], definition: str) -> s
             f"drole=auxiliary_linearization lo=- hi=- :: derived: {what}"
         )
     kind = "scalar" if not shape else "vector" if len(shape) == 1 else "matrix"
+    if definition.startswith("big_m:"):
+        kind, definition = "big_m", definition.removeprefix("big_m:")
     return f"%@ param {name} shape={shape_s} kind={kind} domain=- :: derived: {definition}"
 
 
@@ -2963,7 +2991,7 @@ def _emit_mono(m: _Mono, ctx: RowContext, scope: dict[str, str] | None = None) -
     variables = [s for s in m.syms if ctx.is_var(s.name)]
     params = [s for s in m.syms if not ctx.is_var(s.name)]
     if len(variables) > 1:
-        raise _Refuse("product of variables")
+        raise _Refuse("product of variables " + ", ".join(repr(s.name) for s in variables))
     if any(ctx.is_var(s.name) for s in m.dens):
         raise _Refuse("division by a variable")
     if m.coef == 0:
@@ -3267,6 +3295,157 @@ def _epigraph(
     return out, rows
 
 
+#: A subscript the variable of a product can take over: an index letter, with
+#: or without a fixed offset, or a fixed element.
+_CARRIED_PIECE_RE = re.compile(rf"({_IDX_ATOM})(?:\s*([+-])\s*(\d+))?|\d+")
+
+
+def _linear_products(
+    sides: list[list[_Mono]], rd: _Reader
+) -> tuple[list[list[_Mono]], list[tuple[str, str]]]:
+    r"""Products of variables with a binary factor, each replaced by a variable.
+
+    With ``b`` binary, ``p = b v`` is linear in one more variable (ADR-0018
+    point 24). For a binary ``v`` it holds exactly when ``p \le b``,
+    ``p \le v`` and ``p \ge b + v - 1``. For any other ``v``, bounded by
+    ``U`` in absolute value, it holds exactly when ``-U b \le p \le U b`` and
+    ``v - U (1 - b) \le p \le v + U (1 - b)``. ``b b`` is ``b``.
+
+    ``p`` is a derived variable over the letters of both factors and ``U`` a
+    derived big-M parameter; the defining rows follow the row that introduces
+    ``p`` and range over every element of its families. The same product in
+    another row is the same variable, defined once. A product without a binary
+    factor is not linear and is refused, as is one whose factors are not
+    written with the indices they are declared with (``t a_{i}`` for a symbol
+    ``ta``). Returns the sides and the defining rows, ``(tag suffix, text)``.
+    """
+    ctx = rd.ctx
+    rows: list[tuple[str, str]] = []
+    out: list[list[_Mono]] = []
+    for monos in sides:
+        new: list[_Mono] = []
+        for m in monos:
+            factors = [s for s in m.syms if ctx.is_var(s.name)]
+            if len(factors) < 2 or m.pw is not None or m.coef == 0:
+                new.append(m)
+                continue
+            names = ", ".join(repr(s.name) for s in factors)
+            if not ctx.redeclare:
+                raise _Refuse(f"product of variables {names}")
+            factors.sort(key=lambda s: (ctx.domain(s.name) != "binary", s.name, s.subs))
+            while len(factors) > 1:
+                first, second, *rest = factors
+                if ctx.domain(first.name) != "binary":
+                    raise _Refuse(f"product of variables {names}")
+                if first == second:
+                    factors = [first, *rest]
+                    continue
+                made, defined = _product_variable(first, second, ctx, len(rows))
+                rows.extend(defined)
+                factors = [made, *rest]
+                factors.sort(key=lambda s: (ctx.domain(s.name) != "binary", s.name, s.subs))
+            data = tuple(s for s in m.syms if not ctx.is_var(s.name))
+            new.append(replace(m, syms=(*data, *factors)))
+        out.append(new)
+    return out, rows
+
+
+def _product_variable(
+    b: _Sym, v: _Sym, ctx: RowContext, n: int
+) -> tuple[_Sym, list[tuple[str, str]]]:
+    """The variable of the product ``b v`` (``b`` binary) and the rows that
+    define it, or no rows when an earlier row of the document did."""
+    what = f"product of variables {b.name!r}, {v.name!r}"
+    families: dict[str, str] = {}
+    offsets: dict[str, set[str]] = {}
+    for s in (b, v):
+        shape = ctx.shape(s.name)
+        if len(shape) != len(s.subs):
+            raise _Refuse(f"{what}: {s.name!r} is written with another number of indices")
+        for fam, piece in zip(shape, s.subs, strict=True):
+            pm = _CARRIED_PIECE_RE.fullmatch(piece)
+            if pm is None:
+                raise _Refuse(f"{what}: the index {piece!r} is not a letter")
+            letter = pm.group(1)
+            if letter is None:
+                continue
+            if letter not in ctx.bound or ctx.is_symbol(letter):
+                raise _Refuse(f"{what}: {letter!r} is no index letter")
+            if families.setdefault(letter, fam) != fam:
+                raise _Refuse(f"{what}: one letter over two families")
+            offsets.setdefault(letter, set()).add((pm.group(2) or "+") + (pm.group(3) or "0"))
+    # x_{i + 1} y_{i + 1} is the product variable at i + 1
+    shift = {k: next(iter(o)) for k, o in offsets.items() if len(o) == 1 and o != {"+0"}}
+
+    def plain(s: _Sym) -> _Sym:
+        pieces = []
+        for piece in s.subs:
+            pm = _CARRIED_PIECE_RE.fullmatch(piece)
+            assert pm is not None
+            pieces.append(pm.group(1) if pm.group(1) in shift else piece)
+        return _Sym(s.name, tuple(pieces))
+
+    pb, pv = plain(b), plain(v)
+    letters = list(families)
+    name = f"prod_{b.name}_x_{v.name}"
+    seen = dict(zip(ctx.shape(b.name), pb.subs, strict=True))
+    joined = (
+        len(seen) == len(pb.subs)
+        and len(set(ctx.shape(v.name))) == len(pv.subs)
+        and all(x in families for x in (*pb.subs, *pv.subs))
+        and all(
+            seen.get(fam, x) == x and (fam in seen or x not in pb.subs)
+            for fam, x in zip(ctx.shape(v.name), pv.subs, strict=True)
+        )
+    )
+    if not joined and (pb.subs or pv.subs):
+        # the factors do not meet in the indices of their common families
+        # alone (x_{i, k} x_{j, k}): the name says how they are indexed
+        marks = [re.sub(r"\s*\+\s*", "p", x) for x in (*pb.subs, *pv.subs)]
+        name += "_at_" + "_".join(re.sub(r"\s*-\s*", "m", x) for x in marks)
+    both = ctx.domain(v.name) == "binary"
+    domain = ctx.domain(v.name)
+    made = _Sym(
+        name,
+        tuple(f"{x} {shift[x][0]} {shift[x][1:]}" if x in shift else x for x in letters),
+    )
+    declared = (tuple(families.values()), f"var:{domain}:product of {b.name} and {v.name}")
+    if name in ctx.derived:
+        if ctx.derived[name] != declared:
+            raise _Refuse(f"derived variable {name!r} would need two shapes")
+        return made, []
+    if ctx.is_symbol(name):
+        raise _Refuse(f"derived name {name!r} collides with a declared symbol")
+    ctx.derived[name] = declared
+    one = Fraction(1)
+    p, bs, vs = _Mono(one, (_Sym(name, tuple(letters)),)), _Mono(one, (pb,)), _Mono(one, (pv,))
+    lines: list[tuple[str, list[_Mono]]]
+    if both:
+        lines = [(r"\le", [bs]), (r"\le", [vs]), (r"\ge", [bs, vs, _Mono(-one)])]
+    else:
+        bound = f"bound_{v.name}"
+        stated = ((), f"big_m:upper bound on the absolute value of {v.name}")
+        if ctx.derived.setdefault(bound, stated) != stated or bound in ctx.params:
+            raise _Refuse(f"derived name {bound!r} collides with a declared symbol")
+        u, ub = _Mono(one, (_Sym(bound, ()),)), _Mono(one, (_Sym(bound, ()), pb))
+        lines = [(r"\le", [ub]), (r"\ge", [vs, _scale(u, -one), ub])]
+        if domain == "non_negative":
+            lines.append((r"\le", [vs]))
+        else:
+            lines += [(r"\ge", [_scale(ub, -one)]), (r"\le", [vs, u, _scale(ub, -one)])]
+    tail = ""
+    if letters:
+        tail = r" \qquad " + r",\; ".join(
+            r"\forall " + x + r" \in " + _set_text(families[x]) for x in letters
+        )
+    lhs = _emit_side([p], ctx, families)
+    rows = [
+        (f"prod{n + k}", f"{lhs} {cmp} {_emit_side(side, ctx, families)}{tail}")
+        for k, (cmp, side) in enumerate(lines, start=1)
+    ]
+    return made, rows
+
+
 def _letters_used(m: _Mono) -> set[str]:
     """The identifiers in the subscripts of a term's symbols."""
     out: set[str] = set()
@@ -3490,9 +3669,9 @@ def canonicalize_row(
     Returns ``(text, widened, extra rows)``. With ``widen=False`` only exact
     rewrites are produced; a row that needs a widened binder or a dropped tail
     condition returns ``None`` and is retried by the widening rule. The extra
-    rows, ``(tag suffix, row text)``, define the auxiliary variables an
-    objective's piecewise terms were replaced by (``sense`` says which way the
-    objective runs, ``row_id`` names them).
+    rows, ``(tag suffix, row text)``, define the auxiliary variables that an
+    objective's piecewise terms (``sense`` says which way the objective runs,
+    ``row_id`` names them) and products with a binary variable were replaced by.
     """
     snapshot = dict(ctx.derived)
     # First with the restrictions of sums over variables kept as 0/1 factors
@@ -3603,7 +3782,9 @@ def _canonicalize(
             for sym in (*m.syms, *m.dens):
                 if not sym.subs and sym.name in rd.shadowed:
                     raise _Refuse(f"bound letter {sym.name!r} used as a value")
+        [monos], products = _linear_products([monos], rd)
         monos, extras = _epigraph(monos, sense, row_id, rd)
+        extras = products + extras
         emitted = _emit_side(monos, ctx)
         if ctx.departures:
             widened = True
@@ -3698,6 +3879,7 @@ def _canonicalize(
     sides = [[_settle_restrictions(m, row_scope) for m in monos] for monos in sides]
     if widened:
         _merge_guard(sides, ctx)
+    sides, products = _linear_products(sides, rd)
     out = _emit_side(sides[0], ctx, scope)
     for k, cmp in enumerate(cmps):
         out += f" {_REL_OUT[cmp]} " + _emit_side(sides[k + 1], ctx, scope)
@@ -3708,4 +3890,4 @@ def _canonicalize(
         widened = True
         if not widen:
             raise _Refuse("needs widening")
-    return out, widened, []
+    return out, widened, products

@@ -339,6 +339,10 @@ class DocContext:
     index_letters: frozenset[str] = frozenset()
     #: ``False``: symbols written against their declaration are left as written.
     redeclare: bool = True
+    #: Declared domain of every ``%@ var``.
+    domains: dict[str, str] = field(default_factory=dict, compare=False)
+    #: ``%@ run`` names: runs of letters the source defines as one symbol.
+    runs: frozenset[str] = frozenset()
 
     @classmethod
     def build(
@@ -350,32 +354,33 @@ class DocContext:
         redeclare: bool = True,
     ) -> DocContext:
         header = _header_facts(tuple(ln for ln in text.splitlines() if "%@" in ln))
-        declared, shaped, params, variables, families, shapes, letters = header
         # Index letters the header states (``%@ letter i over=I``) are bound in
         # every row, whether or not a binder in the body names them.
         # the markers of kept sets are not part of what the body binds
         body = strip_kept_sets(body)
-        stated = set(letters) | binder_letters(body)
+        stated = set(header.letters) | binder_letters(body)
         bound = stated | bound_letters(body)
-        letter_family = {**letters, **body_letter_families(body)}
+        letter_family = {**header.letters, **body_letter_families(body)}
         # A primed letter (p', spelled pp) runs over the family of its stem.
-        primed = primed_letters(body, letter_family, bound, declared | families)
+        primed = primed_letters(body, letter_family, bound, header.declared | header.families)
         stated |= set(primed)
         bound |= set(primed)
         letter_family = {**primed, **letter_family}
         return cls(
-            declared=declared,
-            shaped=shaped,
+            declared=header.declared,
+            shaped=header.shaped,
             bound=frozenset(bound),
-            params=params,
-            variables=variables,
-            families=families,
-            shapes=dict(shapes),
-            has_header=bool(declared),
+            params=header.params,
+            variables=header.variables,
+            families=header.families,
+            shapes=dict(header.shapes),
+            has_header=bool(header.declared),
             derived=derived if derived is not None else {},
             letter_family=letter_family,
             index_letters=frozenset(stated),
             redeclare=redeclare,
+            domains=header.domains,
+            runs=header.runs,
         )
 
     def row_context(self) -> RowContext:
@@ -389,25 +394,30 @@ class DocContext:
             letter_family=self.letter_family,
             derived=self.derived,
             redeclare=self.redeclare,
+            domains=self.domains,
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _Header:
+    """What the ``%@`` lines of a document state. Shared by every row that is
+    normalized under them: callers copy the dicts before they change them."""
+
+    declared: frozenset[str]
+    shaped: frozenset[str]
+    params: frozenset[str]
+    variables: frozenset[str]
+    families: frozenset[str]
+    shapes: dict[str, tuple[str, ...]]
+    letters: dict[str, str]
+    domains: dict[str, str]
+    runs: frozenset[str]
+
+
 @lru_cache(maxsize=32)
-def _header_facts(
-    lines: tuple[str, ...],
-) -> tuple[
-    frozenset[str],
-    frozenset[str],
-    frozenset[str],
-    frozenset[str],
-    frozenset[str],
-    dict[str, tuple[str, ...]],
-    dict[str, str],
-]:
-    """What the ``%@`` lines of a document state: declared names, shaped names,
-    parameters, variables, families, shapes and index letters. Read once per
-    header (every row of a paper is normalized under the same one); callers
-    copy the dicts before they hand them on."""
+def _header_facts(lines: tuple[str, ...]) -> _Header:
+    """The declarations, index letters and runs of letters of a header, read
+    once per header (every row of a paper is normalized under the same one)."""
     declared: set[str] = set()
     shaped: set[str] = set()
     params: set[str] = set()
@@ -415,10 +425,16 @@ def _header_facts(
     families: set[str] = set()
     shapes: dict[str, tuple[str, ...]] = {}
     letters: dict[str, str] = {}
+    domains: dict[str, str] = {}
+    runs: set[str] = set()
     for line in lines:
         lm = _LETTER_DECL_RE.match(line)
         if lm is not None:
             letters[lm.group(1)] = lm.group(2)
+            continue
+        rm = _RUN_DECL_RE.match(line)
+        if rm is not None:
+            runs.add(rm.group(1))
             continue
         dm = _DECL_RE.match(line)
         if dm is None:
@@ -429,6 +445,9 @@ def _header_facts(
             params.add(name)
         elif kind == "var":
             variables.add(name)
+            vm = re.search(r"\bdomain=(\S+)", rest)
+            if vm is not None:
+                domains[name] = vm.group(1)
         else:
             families.add(name)
         if kind != "index":
@@ -436,14 +455,16 @@ def _header_facts(
             if sm is not None and sm.group(1) != "-":
                 shaped.add(name)
                 shapes[name] = tuple(f for f in sm.group(1).split(",") if f)
-    return (
-        frozenset(declared),
-        frozenset(shaped),
-        frozenset(params),
-        frozenset(variables),
-        frozenset(families),
-        shapes,
-        letters,
+    return _Header(
+        declared=frozenset(declared),
+        shaped=frozenset(shaped),
+        params=frozenset(params),
+        variables=frozenset(variables),
+        families=frozenset(families),
+        shapes=shapes,
+        letters=letters,
+        domains=domains,
+        runs=frozenset(runs),
     )
 
 
@@ -525,6 +546,9 @@ _DECL_RE = re.compile(r"^\s*%@\s*(index|param|var)\s+([A-Za-z_]\w*)(.*)$")
 #: part of the canonical header (the codec ignores the record); it tells the
 #: script and row rules which letters are indices when no binder says so.
 _LETTER_DECL_RE = re.compile(r"^\s*%@\s*letter\s+([A-Za-z_]\w*)\s+over=([A-Za-z_]\w*)")
+#: ``%@ run td``: a run of letters that is one symbol, declared or not. Like
+#: ``letter`` no part of the canonical header; no rule takes such a name apart.
+_RUN_DECL_RE = re.compile(r"^\s*%@\s*run\s+([A-Za-z_]\w*)")
 _TOK = r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
 _BOUND_IN_RE = re.compile(r"(" + _TOK + r"(?:\s*,\s*" + _TOK + r")*)\s*\\in(?![A-Za-z])")
 _BOUND_TUPLE_RE = re.compile(
@@ -1118,7 +1142,9 @@ def _row_structural_repl(m: re.Match[str], ctx: DocContext, *, widen: bool) -> s
     if done is None:
         return m.group(0)
     text, _widened, extras = done
-    if _row_key(text) == _row_key(strip_kept_sets(body)) and not extras:
+    printed = strip_kept_sets(body)
+    quantified = ("\\forall" in text) == ("\\forall" in printed)
+    if quantified and _row_key(text) == _row_key(printed) and not extras:
         return m.group(0)  # a marker the reader did not use is dropped at the end
     out = head + " " + text + tail
     for suffix, row in extras:
@@ -1416,7 +1442,7 @@ def _glued_product_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
     name = m.group(1) or m.group(2)
-    if name in ctx.declared or name in ctx.bound:
+    if name in ctx.declared or name in ctx.bound or name in ctx.runs:
         return m.group(0)
     if any(d.startswith(name + "_") for d in ctx.declared):
         return m.group(0)  # the base of a declared plain name such as MY_max

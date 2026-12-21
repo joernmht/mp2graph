@@ -104,7 +104,9 @@ def test_a_denominator_that_is_a_sum_of_parameters_is_one_derived_parameter():
 
 def test_rows_outside_the_linear_model_are_left_for_the_parser():
     for row, needle in (
-        (r"  & x_{i j} y_{i} \le 1 \forall i \in I, j \in J \tag{r} \\", "trailing"),
+        # two continuous factors: no binary, so no exact linear form
+        (r"  & y_{i} z \le 1 \forall i \in I \tag{r} \\", "trailing"),
+        (r"  & y_{i} y_{i} \le 1 \forall i \in I \tag{r} \\", "trailing"),
         (r"  & y_{i}^{2} \le 1 \forall i \in I \tag{r} \\", "not a declared"),
         (r"  & q_{i} \le 1 \forall i \in I \tag{r} \\", "not a declared"),
         (r"  & y_{i} \le H , z \ge 1 \forall i \in I \tag{r} \\", ""),
@@ -520,3 +522,126 @@ def test_without_a_declared_sibling_a_variable_is_never_split():
     )
     r = _ingest(r"  & \sum_{t \in T} y_{i t} \leq 1 , \forall i \in I \tag{a} \\", header=header)
     assert not r.ok
+
+
+# --------------------------------------------------------------------------- #
+# Products with a binary factor (ADR-0018 point 24)
+# --------------------------------------------------------------------------- #
+
+_PRODUCT_HEADER = """%@ meta id=t family=milp schema=0.1.0
+%@ name :: t
+%@ index I ordered=0 cyclic=0 :: i
+%@ index J ordered=0 cyclic=0 :: j
+%@ param c shape=I kind=vector domain=- :: c
+%@ var x shape=I,J domain=binary role=primary drole=- lo=- hi=- :: x
+%@ var b shape=I domain=binary role=primary drole=- lo=- hi=- :: b
+%@ var s shape=- domain=binary role=primary drole=- lo=- hi=- :: s
+%@ var y shape=I domain=continuous role=primary drole=- lo=- hi=- :: y
+%@ var a shape=I,J domain=non_negative role=primary drole=- lo=- hi=- :: a
+%@ var v shape=- domain=continuous role=primary drole=- lo=- hi=- :: v
+%@ var u shape=- domain=non_negative role=primary drole=- lo=- hi=- :: u
+%@ var q shape=- domain=binary role=primary drole=- lo=- hi=- :: q
+%@ var z shape=- domain=continuous role=primary drole=- lo=- hi=- :: z
+%@ obj sense=min name=objective combination=sum :: o
+"""
+
+
+def _value(terms, point: dict[str, int]) -> int:
+    total = 0
+    for t in terms:
+        coef = point[t.coefficient] if isinstance(t.coefficient, str) else t.coefficient
+        total += t.sign * coef * point.get(t.ref, 1)
+    return total
+
+
+def _holds(c, point: dict[str, int]) -> bool:
+    lhs, rhs = _value(c.lhs, point), _value(c.rhs, point)
+    return lhs <= rhs if c.comparator == "le" else lhs >= rhs
+
+
+def test_a_product_with_a_binary_becomes_a_variable_with_its_defining_rows():
+    r = _ingest(
+        r"  & \sum_{j \in J} x_{i,j} b_{i} \le 1 \forall i \in I \tag{r} \\",
+        r"  & x_{i,j} b_{i} \ge c_{i} \forall i \in I, j \in J \tag{q} \\",
+        header=_PRODUCT_HEADER,
+    )
+    assert r.ok, r.failures
+    (made,) = [v for v in r.formulation.variables if v.name.startswith("prod_")]
+    assert made.shape == ("I", "J") and made.domain == "binary"
+    # defined once, by the row that writes the product first
+    names = [c.name for c in r.formulation.constraints]
+    assert names == ["r", "r_prod1", "r_prod2", "r_prod3", "q"]
+    again = ingest_latex(to_canonical_latex(r.formulation), source="again.tex")
+    assert again.ok and again.formulation == r.formulation
+
+
+def test_the_defining_rows_of_a_product_are_exact():
+    bound = 3
+    for other, values in (("q", (0, 1)), ("u", range(bound + 1)), ("v", range(-bound, bound + 1))):
+        r = _ingest(rf"  & s {other} \le 1 \tag{{r}} \\", header=_PRODUCT_HEADER)
+        assert r.ok, (other, r.failures)
+        rows = [c for c in r.formulation.constraints if c.name.startswith("r_prod")]
+        (made,) = [v for v in r.formulation.variables if v.name.startswith("prod_")]
+        candidates = {
+            "binary": range(2),
+            "non_negative": range(2 * bound + 1),
+            "continuous": range(-2 * bound, 2 * bound + 1),
+        }[made.domain]
+        for s in (0, 1):
+            for value in values:
+                point = {"s": s, other: value, f"bound_{other}": bound}
+                feasible = [
+                    p for p in candidates if all(_holds(c, {**point, made.name: p}) for c in rows)
+                ]
+                assert feasible == [s * value], (other, s, value, feasible)
+
+
+def test_the_square_of_a_binary_is_the_binary():
+    r = _ingest(r"  & b_{i} b_{i} \le 1 \forall i \in I \tag{r} \\", header=_PRODUCT_HEADER)
+    assert r.ok, r.failures
+    assert [c.name for c in r.formulation.constraints] == ["r"]
+    assert _terms(r, "r", "lhs") == [(1, 1, "b", ("i",), ())]
+
+
+def test_a_factor_written_with_another_number_of_indices_is_no_product():
+    # ``b a_{i,j}`` for a symbol ``ba``: the binary has an index the row does
+    # not write, so nothing says the two letters are factors
+    r = _ingest(r"  & b a_{i,j} \le 1 \forall i \in I, j \in J \tag{r} \\", header=_PRODUCT_HEADER)
+    assert not r.ok
+    assert not [n for n in r.failures if "prod_" in n.message]
+
+
+def test_a_quantifier_printed_without_forall_is_written_as_one():
+    r = _ingest(r"  & \sum_{j \in J} x_{i,j} \le 1 , i \in I \tag{r} \\")
+    assert r.ok, r.failures
+    (c,) = [c for c in r.formulation.constraints if c.name == "r"]
+    assert [(q.index, q.over) for q in c.quantifiers] == [("i", "I")]
+
+
+# --------------------------------------------------------------------------- #
+# Runs of letters and calls (ADR-0018 points 25 and 26)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_recorded_run_of_letters_is_never_taken_apart():
+    row = r"  & \mathit{My}_{i} \le H \forall i \in I \tag{r} \\"
+    split, _ = normalize_latex(_doc(row), source="t.tex")
+    assert r"M \cdot" in split  # My unknown: big-M times y
+    kept, _ = normalize_latex(
+        _doc(row, header=_HEADER + "%@ run My :: one symbol\n"), source="t.tex"
+    )
+    assert r"M \cdot" not in kept
+    assert "My" in kept
+
+
+def test_a_call_with_an_argument_that_is_no_index_is_not_a_product():
+    # f_{i} (t + d_{i,j}) with f over two families: the bracket is the second
+    # index, shifted by a quantity; reading it as a factor changes the model
+    r = _ingest(
+        r"  & f_{i} \left(t + d_{i,j}\right) \le H"
+        r" \forall i \in I, t \in T, j \in J \tag{r} \\"
+    )
+    assert not r.ok
+    # a complete symbol in front of a bracket still multiplies it
+    r = _ingest(r"  & c_{i} \left(z + H\right) \le H \forall i \in I \tag{r} \\")
+    assert r.ok, r.failures
