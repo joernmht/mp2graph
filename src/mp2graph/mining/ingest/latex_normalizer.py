@@ -37,8 +37,9 @@ rules (issue lp2graph#63).
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from mp2graph.codec import from_canonical_latex
 from mp2graph.core.validate import ValidationError, validate
@@ -348,34 +349,8 @@ class DocContext:
         *,
         redeclare: bool = True,
     ) -> DocContext:
-        declared: set[str] = set()
-        shaped: set[str] = set()
-        params: set[str] = set()
-        variables: set[str] = set()
-        families: set[str] = set()
-        shapes: dict[str, tuple[str, ...]] = {}
-        letters: dict[str, str] = {}
-        for line in text.splitlines():
-            lm = _LETTER_DECL_RE.match(line)
-            if lm is not None:
-                letters[lm.group(1)] = lm.group(2)
-                continue
-            dm = _DECL_RE.match(line)
-            if dm is None:
-                continue
-            kind, name, rest = dm.groups()
-            declared.add(name)
-            if kind == "param":
-                params.add(name)
-            elif kind == "var":
-                variables.add(name)
-            else:
-                families.add(name)
-            if kind != "index":
-                sm = re.search(r"\bshape=(\S+)", rest)
-                if sm is not None and sm.group(1) != "-":
-                    shaped.add(name)
-                    shapes[name] = tuple(f for f in sm.group(1).split(",") if f)
+        header = _header_facts(tuple(ln for ln in text.splitlines() if "%@" in ln))
+        declared, shaped, params, variables, families, shapes, letters = header
         # Index letters the header states (``%@ letter i over=I``) are bound in
         # every row, whether or not a binder in the body names them.
         # the markers of kept sets are not part of what the body binds
@@ -389,13 +364,13 @@ class DocContext:
         bound |= set(primed)
         letter_family = {**primed, **letter_family}
         return cls(
-            declared=frozenset(declared),
-            shaped=frozenset(shaped),
+            declared=declared,
+            shaped=shaped,
             bound=frozenset(bound),
-            params=frozenset(params),
-            variables=frozenset(variables),
-            families=frozenset(families),
-            shapes=shapes,
+            params=params,
+            variables=variables,
+            families=families,
+            shapes=dict(shapes),
             has_header=bool(declared),
             derived=derived if derived is not None else {},
             letter_family=letter_family,
@@ -417,8 +392,67 @@ class DocContext:
         )
 
 
+@lru_cache(maxsize=32)
+def _header_facts(
+    lines: tuple[str, ...],
+) -> tuple[
+    frozenset[str],
+    frozenset[str],
+    frozenset[str],
+    frozenset[str],
+    frozenset[str],
+    dict[str, tuple[str, ...]],
+    dict[str, str],
+]:
+    """What the ``%@`` lines of a document state: declared names, shaped names,
+    parameters, variables, families, shapes and index letters. Read once per
+    header (every row of a paper is normalized under the same one); callers
+    copy the dicts before they hand them on."""
+    declared: set[str] = set()
+    shaped: set[str] = set()
+    params: set[str] = set()
+    variables: set[str] = set()
+    families: set[str] = set()
+    shapes: dict[str, tuple[str, ...]] = {}
+    letters: dict[str, str] = {}
+    for line in lines:
+        lm = _LETTER_DECL_RE.match(line)
+        if lm is not None:
+            letters[lm.group(1)] = lm.group(2)
+            continue
+        dm = _DECL_RE.match(line)
+        if dm is None:
+            continue
+        kind, name, rest = dm.groups()
+        declared.add(name)
+        if kind == "param":
+            params.add(name)
+        elif kind == "var":
+            variables.add(name)
+        else:
+            families.add(name)
+        if kind != "index":
+            sm = re.search(r"\bshape=(\S+)", rest)
+            if sm is not None and sm.group(1) != "-":
+                shaped.add(name)
+                shapes[name] = tuple(f for f in sm.group(1).split(",") if f)
+    return (
+        frozenset(declared),
+        frozenset(shaped),
+        frozenset(params),
+        frozenset(variables),
+        frozenset(families),
+        shapes,
+        letters,
+    )
+
+
+#: Every name a body writes (a maximal word run that is no command).
+_WRITTEN_NAME_RE = re.compile(r"(?<![\\A-Za-z0-9_])[A-Za-z0-9_]+")
+
+
 def primed_letters(
-    body: str, letter_family: dict[str, str], bound: set[str], taken: set[str]
+    body: str, letter_family: dict[str, str], bound: set[str], taken: Collection[str]
 ) -> dict[str, str]:
     r"""Primed spellings of index letters that ``body`` writes, with the family
     of their stem: ``pp`` (``p'``) and ``ppp`` (``p''``) run over the family of
@@ -433,6 +467,7 @@ def primed_letters(
     keeps that meaning.
     """
     out: dict[str, str] = {}
+    written = set(_WRITTEN_NAME_RE.findall(body))
     for stem, family in sorted(letter_family.items()):
         if not re.fullmatch(r"[A-Za-z]+", stem):
             continue
@@ -442,7 +477,7 @@ def primed_letters(
                 continue
             if stem != "p" and "p" in bound:
                 continue  # ip: the bound letters i and p
-            if re.search(rf"(?<![\\A-Za-z0-9_]){name}(?![A-Za-z0-9_])", body):
+            if name in written:
                 out[name] = family
     return out
 
@@ -451,6 +486,11 @@ def binder_letters(body: str) -> set[str]:
     r"""Every letter a binder or a quantifier of ``body`` binds: ``\in``
     binders and their lists, tuple binders ``(i, j) \in``, ``\forall i, j``
     lists and big-operator ranges ``\sum_{i = 1}^{n}``."""
+    return set(_binder_letters(body))
+
+
+@lru_cache(maxsize=16)
+def _binder_letters(body: str) -> frozenset[str]:
     bound: set[str] = set()
     for bm in _BOUND_IN_RE.finditer(body):
         bound.update(_plain_name(t) for t in _split_top_commas(bm.group(1)))
@@ -466,7 +506,7 @@ def binder_letters(body: str) -> set[str]:
     for bm in _BIGOP_SUB_RE.finditer(body):
         for rm in _RANGE_BINDER_RE.finditer(bm.group(1)):
             bound.add(_plain_name(rm.group(1)))
-    return bound
+    return frozenset(bound)
 
 
 def bound_letters(body: str) -> set[str]:
@@ -1938,28 +1978,30 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
     cur = body
     offset_map = list(range(len(body) + 1))
     derived: dict[str, tuple[tuple[str, ...], str]] = {}
+    built: tuple[str, DocContext] | None = None  # the last context and its body
 
     for rule in REWRITE_RULES:
         new_chars: list[str] = []
         new_offsets: list[int] = []
         pos = 0
-        # Context rules read the header and the CURRENT body (earlier rules
-        # may have renamed a bound letter, t' -> tp), so build it per rule.
-        ctx = (
-            DocContext.build(text, cur, derived, redeclare=redeclare)
-            if rule.ctx_replacement is not None
-            else None
-        )
+        rewritten = False
         for m in rule.pattern.finditer(cur):
             before = m.group(0)
-            if rule.ctx_replacement is not None and ctx is not None:
-                after = rule.ctx_replacement(m, ctx)
+            if rule.ctx_replacement is not None:
+                # Context rules read the header and the CURRENT body (earlier
+                # rules may have renamed a bound letter, t' -> tp): the context
+                # is built when a rule first matches a body, and kept while the
+                # body stays the same.
+                if built is None or built[0] != cur:
+                    built = (cur, DocContext.build(text, cur, derived, redeclare=redeclare))
+                after = rule.ctx_replacement(m, built[1])
             elif callable(rule.replacement):
                 after = rule.replacement(m)
             else:
                 after = rule.replacement
             if after == before:
                 continue  # the rule declined: no text change, no rewrite record
+            rewritten = True
             new_chars.append(cur[pos : m.start()])
             new_offsets.extend(offset_map[pos : m.start()])
 
@@ -1984,6 +2026,8 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
             # original; intra-replacement character spans are not tracked.
             new_offsets.extend([offset_map[m.start()]] * len(after))
             pos = m.end()
+        if not rewritten:
+            continue
         new_chars.append(cur[pos:])
         new_offsets.extend(offset_map[pos:])
         cur = "".join(new_chars)

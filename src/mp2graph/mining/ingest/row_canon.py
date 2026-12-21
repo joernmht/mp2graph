@@ -373,6 +373,12 @@ _CONDITION_WORDS: Final = frozenset(
 
 
 def _lex(text: str) -> list[_Tok]:
+    return list(_lexed(text))
+
+
+@lru_cache(maxsize=4096)
+def _lexed(text: str) -> tuple[_Tok, ...]:
+    """The tokens of ``text``; one row is read by several rules."""
     out: list[_Tok] = []
     for m in _LEX_RE.finditer(text):
         k = m.lastgroup
@@ -429,7 +435,7 @@ def _lex(text: str) -> list[_Tok]:
                 out.append(_Tok("cmd", r"\in", s, e))
             else:
                 out.append(_Tok("op", ch, s, e))
-    return out
+    return tuple(out)
 
 
 def _depths(toks: list[_Tok]) -> list[int]:
