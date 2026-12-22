@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   stated over; two sets of one letter (arcs in, arcs out) stay apart.
   A sum over a named pair (`a = (i, j) \in A`) runs over what each term
   names, not over the pair and both of its ends; the restriction of the outer
-  one of two nested sums is no longer dropped; a letter that an equation in the
+  one of two nested sums and the upper limit of the inner one are no longer
+  dropped; a letter that an equation in the
   binder fixes is not summed over its whole family. A capital in the place of an
   index (`a_{1, R}`, the last station) names one element: the row is not stated
   for every element of the family any more, unless the header or a binder makes

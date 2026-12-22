@@ -2572,8 +2572,12 @@ def _sum_restrictions(
     out: list[tuple[str, str, str]] = []
     clauses = re.split(r"[,;:|]|\\mid(?![A-Za-z])|\\colon(?![A-Za-z])", binder)
     if upper is not None:
-        m = _RANGE_BINDER_RE.match(clauses[0])
-        if m is None or m.group(1) not in families:
+        # of two merged sums the range stands last: \sum_{r \in R, q = 1}^{s}
+        ranges = [(n, m) for n, c in enumerate(clauses) if (m := _RANGE_BINDER_RE.match(c))]
+        if not ranges or (len(ranges) > 1 and ranges[0][0] != 0):
+            return []
+        at, m = ranges[0]
+        if m.group(1) not in families:
             return []
         letter = m.group(1)
         end = _RANGE_END_RE.match(upper)
@@ -2588,7 +2592,7 @@ def _sum_restrictions(
                 out.append((letter, r"\geq", low.group(1)))
             elif low.group(2) == "+":
                 out.append((letter, ">", low.group(1)))
-        clauses = clauses[1:]  # "j = 1 , j \neq i": what stands next to the range
+        del clauses[at]  # "j = 1 , j \neq i": what stands next to the range
     members = _membership_letters(binder, ranges=True)
     for clause in clauses:
         chain = _BINDER_CHAIN_RE.match(clause)

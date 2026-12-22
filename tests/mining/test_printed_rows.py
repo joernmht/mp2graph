@@ -611,6 +611,14 @@ _READ = [
         id="a_capital_names_one_element",
     ),
     pytest.param(
+        r"\sum_{i \in I} \sum_{s = 1}^{t} v_{i , s} \leq H , \forall t \in T",
+        (),
+        r"\sum_{i \in \mathcal{I}, s \in \mathcal{T}, s \leq t} v_{i,s} \le H"
+        r" \qquad \forall t \in \mathcal{T}",
+        "widened",
+        id="the_bound_of_an_inner_sum",
+    ),
+    pytest.param(
         r"g_{\mathit{van} , o_{j}} \leq 1",
         (),
         r"g_{\mathit{van} , o_{j}} \leq 1 \qquad \forall j \in \mathcal{J}",
@@ -886,6 +894,18 @@ def test_a_row_that_binds_both_letters_of_an_index_word_reads_a_pair() -> None:
             [header + "\\begin{align}", _OBJ, rf"  & {row} \tag{{r}} \\", "\\end{align}", ""]
         )
         assert ingest_latex(doc, source="t.tex").ok is read, row
+
+
+def test_a_primed_letter_is_no_pair_of_the_letters_a_row_binds() -> None:
+    # p' is written pp, and the row binds p
+    header = (
+        "index P ordered=0 cyclic=0 :: P",
+        "letter p over=P :: p",
+        "letter pp over=P :: p'",
+        "var q shape=P domain=binary role=primary :: q",
+    )
+    row = _unstated(r"q_{p^{'}} \geq q_{p} \qquad \forall p \in P", *header)
+    assert "q_{pp}" in row and "p, p" not in row
 
 
 def test_two_letters_are_a_label_where_one_is_no_index_of_the_row() -> None:

@@ -694,10 +694,14 @@ def _row_of(m: re.Match[str]) -> _Row:
     return _Row(text, _lone_indices(text))
 
 
-def _bound_apart(word: str, row: _Row) -> bool:
+def _bound_apart(word: str, ctx: DocContext, row: _Row) -> bool:
     r"""Whether the row binds each letter of an index word and not the word:
-    ``\sum_{o \in S, d \in S} q_{od}`` in a paper that also has a letter ``od``."""
+    ``\sum_{o \in S, d \in S} q_{od}`` in a paper that also has a letter ``od``.
+    A primed letter (``jp`` is ``j^{'}``) over the family of its plain one is none."""
     if len(word) < 2 or not word.isalpha():
+        return False
+    family = ctx.letter_family
+    if re.fullmatch(r"[A-Za-z]p+", word) and family.get(word) == family.get(word[0]):
         return False
     bound = binder_letters(row.text)
     return word not in bound and set(word) <= bound
@@ -729,7 +733,7 @@ def _index_pieces(
         return None  # a word set as text, kept as such by text_ident_script
     w = _piece_word(q)
     if w is not None and w in ctx.bound:
-        return list(w) if _bound_apart(w, row) else [w]
+        return list(w) if _bound_apart(w, ctx, row) else [w]
     om = _OFFSET_RE.fullmatch(q)
     if om is not None and _plain_name(om.group(1)) in ctx.bound:
         return [f"{_plain_name(om.group(1))} {om.group(2)} {om.group(3)}"]

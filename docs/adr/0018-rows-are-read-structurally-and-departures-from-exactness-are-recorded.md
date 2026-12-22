@@ -603,7 +603,8 @@ ratio parameter", "bind each index over its own family").
 
     - A restriction may name the letter of a sum around it
       (`\sum_{t} \sum_{i \in I_{t}}`), and the restriction of the outer one of
-      two nested sums is kept like that of the inner one.
+      two nested sums is kept like that of the inner one; so is the upper limit
+      of the inner one (`\sum_{i \in I} \sum_{s = 1}^{t}`).
     - A membership of an index of the row, in a set that depends on the summed
       letter (`\sum_{k \in I, i \in I_{k}}` for every `i`), is a condition on
       `k` and binds nothing.
