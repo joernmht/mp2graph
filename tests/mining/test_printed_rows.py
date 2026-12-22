@@ -1,4 +1,4 @@
-"""Printed forms of rows and what the reader makes of them (ADR-0018 points 22 and 27 to 34).
+"""Printed forms of rows and what the reader makes of them (ADR-0018 points 22 and 27 to 38).
 
 Every row is synthetic (invented symbols and sets). A case states the row as a publisher
 prints it, the canonical row it becomes, and whether the reading is exact, widened (recorded
@@ -67,6 +67,24 @@ def _read(row: str, extra: tuple[str, ...]) -> tuple[IngestionResult, str, str]:
     mark = next((m for m in ("widened", "exact") if f"row_{m}" in rules), "as printed")
     return ingest_latex(doc, source="t.tex"), canonical, mark
 
+
+#: Cycles, and a decision taken for each.
+_CYCLES = (
+    "index C ordered=0 cyclic=0 :: cycles",
+    "var q shape=C domain=integer role=primary drole=- lo=- hi=- :: q",
+)
+#: Two parts of a set that is declared nowhere as a whole.
+_PARTS = (
+    "index Q_hat ordered=0 cyclic=0 :: one part",
+    "index Q_bar ordered=0 cyclic=0 :: the other part",
+    "param e shape=Q_hat kind=vector domain=- :: e",
+    "var f shape=Q_bar domain=continuous role=primary drole=- lo=- hi=- :: f",
+)
+_LABELLED = (
+    "var e shape=A domain=continuous role=primary drole=- lo=- hi=- :: e",
+    "var e_a shape=I domain=continuous role=primary drole=- lo=- hi=- :: e",
+    "label e^a :: a label above the indices",
+)
 
 _READ = [
     # Lists, ranges and quantifiers as they are printed (point 27)
@@ -381,8 +399,9 @@ _READ = [
             "index Q ordered=0 cyclic=0 :: Q",
             "letter q over=Q :: q",
         ),
-        r"\sum_{i \in \mathcal{I}} y_{i} \le H \qquad \forall q \in \mathcal{Q}",
-        "widened",
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_q\_eq}_{i,q} \cdot y_{i} \le H"
+        r" \qquad \forall q \in \mathcal{Q}",
+        "exact",
         id="a_letter_and_a_symbol_of_one_name_in_a_condition",
     ),
     pytest.param(
@@ -583,6 +602,156 @@ _READ = [
         "exact",
         id="an_absolute_value_of_data",
     ),
+    # One element, a label above, parts of a set (points 35 to 37)
+    pytest.param(
+        r"x_{i , S} \leq 1",
+        (),
+        r"x_{i , S} \leq 1 \qquad \forall i \in \mathcal{I}",
+        "as printed",
+        id="a_capital_names_one_element",
+    ),
+    pytest.param(
+        r"g_{\mathit{van} , o_{j}} \leq 1",
+        (),
+        r"g_{\mathit{van} , o_{j}} \leq 1 \qquad \forall j \in \mathcal{J}",
+        "as printed",
+        id="a_word_names_one_element",
+    ),
+    pytest.param(
+        r"x_{i , 2 J} - x_{k , 1} \leq 1 , \forall i , k \in I",
+        (),
+        r"x_{i,n2_J} - x_{k,1} \le 1 \qquad \forall i \in \mathcal{I},\; \forall k \in \mathcal{I}",
+        "exact",
+        id="a_multiple_of_a_capital_is_one_element",
+    ),
+    pytest.param(
+        r"x_{i , S} + x_{i , j} \leq 1 , \forall j \in J",
+        (),
+        r"x_{i,S} + x_{i,j} \le 1 \qquad \forall j \in \mathcal{J},\; \forall i \in \mathcal{I}",
+        "exact",
+        id="a_capital_beside_a_letter",
+    ),
+    pytest.param(
+        r"e_{C} \leq 1",
+        (
+            "index B ordered=0 cyclic=0 :: cycles",
+            "letter C over=B :: cycle",
+            "var e shape=B domain=binary role=primary drole=- lo=- hi=- :: e",
+        ),
+        r"e_{C} \leq 1 \qquad \forall C \in \mathcal{B}",
+        "as printed",
+        id="a_capital_the_header_states_as_a_letter",
+    ),
+    pytest.param(
+        r"e_{a} + e_{i}^{a} \geq 0",
+        _LABELLED,
+        r"e_{a} + e_a_{i} \geq 0 \qquad \forall a \in \mathcal{A}, i \in \mathcal{I}",
+        "as printed",
+        id="a_label_above_and_an_index_below",
+    ),
+    pytest.param(
+        r"f_{p} - f_{p - 1} \geq 1 , \forall p , p - 1 \in \bar{Q}",
+        _PARTS,
+        r"f_{p} - f_{p - 1} \ge 1 \qquad \forall p \in \mathcal{Q\_bar}",
+        "widened",
+        id="a_letter_and_its_neighbour_in_a_set",
+    ),
+    pytest.param(
+        r"e_{p} + f_{q} \geq 1 , \forall p , q \in \bar{Q}",
+        _PARTS,
+        r"\mathit{e\_idx\_Q\_bar}_{p} + f_{q} \ge 1"
+        r" \qquad \forall p \in \mathcal{Q\_bar},\; \forall q \in \mathcal{Q\_bar}",
+        "widened",
+        id="a_list_over_one_part_of_a_set",
+    ),
+    pytest.param(
+        r"f_{q} \geq e_{p} , \forall p \in \hat{Q} , q \in \bar{Q}",
+        _PARTS,
+        r"f_{q} \ge e_{p} \qquad \forall p \in \mathcal{Q\_hat},\; \forall q \in \mathcal{Q\_bar}",
+        "exact",
+        id="two_parts_of_a_set",
+    ),
+    # A set that the row quantifies (point 38)
+    pytest.param(
+        r"\sum_{i \in C} y_{i} \leq 1 , \forall C \in \mathcal{C}",
+        _CYCLES,
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_C}_{i,C} \cdot y_{i} \le 1"
+        r" \qquad \forall C \in \mathcal{C}",
+        "exact",
+        id="the_elements_of_a_set_of_the_row",
+    ),
+    pytest.param(
+        r"\sum_{i \in C^{+}} y_{i} - \sum_{i \in C^{-}} y_{i} = q_{C} , \forall C \in \mathcal{C}",
+        _CYCLES,
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_C\_plus}_{i,C} \cdot y_{i}"
+        r" - \sum_{i \in \mathcal{I}} \mathit{in\_C\_minus}_{i,C} \cdot y_{i} = q_{C}"
+        r" \qquad \forall C \in \mathcal{C}",
+        "exact",
+        id="the_two_parts_of_a_cycle",
+    ),
+    pytest.param(
+        r"\sum_{i \in C^{+}} y_{i} = q_{C}",
+        (*_CYCLES, "letter C over=C :: C"),
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_C\_plus}_{i,C} \cdot y_{i} = q_{C}"
+        r" \qquad \forall C \in \mathcal{C}",
+        "exact",
+        id="a_part_of_a_cycle_without_a_quantifier",
+    ),
+    # nothing says for which j the row holds: the restriction has no index
+    pytest.param(
+        r"\sum_{i \in I_{j}} y_{i} \geq 1",
+        (),
+        r"\sum_{i \in I} y_{i} \geq 1",
+        "as printed",
+        id="a_restriction_by_a_letter_only_the_binder_names",
+    ),
+    pytest.param(
+        r"\sum_{i \in I_{j}} y_{i} \geq u_{j}",
+        (),
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_I}_{i,j} \cdot y_{i} \ge u_{j}"
+        r" \qquad \forall j \in \mathcal{J}",
+        "exact",
+        id="a_restriction_by_a_letter_of_the_row_without_a_tail",
+    ),
+    pytest.param(
+        r"y_{i} \leq H , for i \in I",
+        (),
+        r"y_{i} \le H \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_word_in_front_of_the_tail",
+    ),
+    pytest.param(
+        r"y_{k} - y_{i} \leq \left(k - i\right) w_{max} , i , k \in I , i < k",
+        ("param w_max shape=- kind=scalar domain=- :: w_max",),
+        r"y_{k} - y_{i} \le \mathit{w\_max} \cdot \mathit{val\_I}_{k}"
+        r" - \mathit{w\_max} \cdot \mathit{val\_I}_{i}"
+        r" \qquad \forall i \in \mathcal{I},\; \forall k \in \mathcal{I},\; i < k",
+        "exact",
+        id="a_labelled_factor_in_front_of_the_tail",
+    ),
+    pytest.param(
+        r"\sum_{i \in \mathcal{C}^{+}} y_{i} \leq q_{C} , \forall C \in \mathcal{C}",
+        (*_CYCLES, "letter i over=C :: i", "var y shape=C domain=binary role=primary :: y"),
+        r"\sum_{i \in \mathcal{C}} \mathit{in\_C\_plus}_{i} \cdot y_{i} \le q_{C}"
+        r" \qquad \forall C \in \mathcal{C}",
+        "exact",
+        id="a_part_of_the_family_next_to_a_letter_of_its_name",
+    ),
+    pytest.param(
+        r"\sum_{i \in P_{\mathit{od}}} y_{i} \leq 1 , \forall \mathit{od} \in \mathcal{OD}",
+        ("index OD ordered=0 cyclic=0 :: relations",),
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_P}_{i,od} \cdot y_{i} \le 1"
+        r" \qquad \forall od \in \mathcal{OD}",
+        "exact",
+        id="an_index_of_two_letters_in_a_restriction",
+    ),
+    pytest.param(
+        r"\sum_{j \in J} m_{i , j} \leq 1 , \forall i \in I",
+        ("var m shape=J,I domain=binary role=primary drole=- lo=- hi=- :: m",),
+        r"\sum_{j \in \mathcal{J}} m_{i,j} \le 1 \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="the_printed_order_of_the_indices",
+    ),
 ]
 
 _REFUSED = [
@@ -629,6 +798,12 @@ _REFUSED = [
     pytest.param(
         r"y_{i} \leq H , \forall i \in I : u_{j} \leq 1", (), id="a_condition_on_a_decision"
     ),
+    # the pairs of sets are quantified, and nothing says what the sets lie in
+    pytest.param(
+        r"\sum_{i \in U} y_{i} + \sum_{i \in V} y_{i} \leq 1 , \forall (U , V) \in O",
+        tuple(f"index {x} ordered=0 cyclic=0 :: {x}" for x in "UVO"),
+        id="a_pair_of_sets_of_the_row",
+    ),
 ]
 
 
@@ -656,6 +831,20 @@ def test_a_canonical_row_is_a_fixed_point(
     assert twice == once
 
 
+def test_a_declaration_with_other_places_says_nothing_about_the_letters() -> None:
+    # m is declared over two families and printed with three indices: the row is
+    # refused, and its letters keep the families the header states
+    result, text, _how = _read(
+        r"\sum_{(i , j , t) \in E} m_{i , j , t} \leq 1",
+        (
+            "index E ordered=0 cyclic=0 :: arcs",
+            "var m shape=J,I domain=binary role=primary drole=- lo=- hi=- :: m",
+        ),
+    )
+    assert not result.ok
+    assert r"\sum_{i \in \mathcal{I}, j \in \mathcal{J}, t \in \mathcal{T}}" in text
+
+
 # --------------------------------------------------------------------------- #
 # Two letters in one script: a pair of indices or a label (point 28)
 # --------------------------------------------------------------------------- #
@@ -678,6 +867,25 @@ def _unstated(row: str, *extra: str) -> str:
 @pytest.mark.parametrize("pair", [r"x_{\mathit{ij}}", r"x_{i j}", r"x^{\mathit{ij}}"])
 def test_letters_the_row_uses_alone_are_a_pair_of_indices(pair: str) -> None:
     assert "x_{i, j}" in _unstated(rf"y_{{i}} - u_{{j}} \leq H {pair}")
+
+
+def test_a_row_that_binds_both_letters_of_an_index_word_reads_a_pair() -> None:
+    extra = ("index IJ ordered=0 cyclic=0 :: pairs", "letter ij over=IJ :: a pair")
+    pair = _unstated(r"\sum_{i \in I, j \in J} x_{\mathit{ij}} \leq H", *extra)
+    assert "x_{i, j}" in pair
+    # q is declared over the pairs: two indices do not fit, the row is refused
+    header = _UNSTATED.replace("%@ obj", "".join(f"%@ {ln}\n" for ln in extra) + "%@ obj")
+    header = header.replace(
+        "%@ obj", "%@ var q shape=IJ domain=continuous role=primary :: q\n%@ obj"
+    )
+    for row, read in (
+        (r"\sum_{i \in I, j \in J} q_{\mathit{ij}} \leq H", False),
+        (r"q_{\mathit{ij}} \leq H \qquad \forall \mathit{ij} \in \mathcal{IJ}", True),
+    ):
+        doc = "\n".join(
+            [header + "\\begin{align}", _OBJ, rf"  & {row} \tag{{r}} \\", "\\end{align}", ""]
+        )
+        assert ingest_latex(doc, source="t.tex").ok is read, row
 
 
 def test_two_letters_are_a_label_where_one_is_no_index_of_the_row() -> None:

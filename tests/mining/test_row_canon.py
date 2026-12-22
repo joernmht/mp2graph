@@ -11,7 +11,7 @@ from __future__ import annotations
 from mp2graph.codec import to_canonical_latex
 from mp2graph.mining.ingest import ingest_latex, normalize_latex
 from mp2graph.mining.ingest.result import IngestionResult
-from mp2graph.mining.ingest.row_canon import outline_row, scan_symbols
+from mp2graph.mining.ingest.row_canon import body_letter_families, outline_row, scan_symbols
 
 _HEADER = """%@ meta id=t family=milp schema=0.1.0
 %@ name :: t
@@ -637,3 +637,12 @@ def test_a_call_with_an_argument_that_is_no_index_is_not_a_product():
     # a complete symbol in front of a bracket still multiplies it
     r = _ingest(r"  & c_{i} \left(z + H\right) \le H \forall i \in I \tag{r} \\")
     assert r.ok, r.failures
+
+
+def test_the_letters_a_document_binds_have_the_sets_it_prints() -> None:
+    body = (
+        r"\sum_{i \in \mathcal{I}} x_{i} + \sum_{t, \mathit{od} \in \mathcal{OD}} y_{t}"
+        r" \qquad \forall k \in \mathcal{K}, l \in L_{k}, t \in \mathcal{T}"
+    )
+    # t is bound over two sets, l over a part of L
+    assert body_letter_families(body) == {"i": "I", "k": "K", "od": "OD"}

@@ -40,6 +40,7 @@ import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import NamedTuple
 
 from mp2graph.codec import from_canonical_latex
 from mp2graph.core.validate import ValidationError, validate
@@ -54,7 +55,6 @@ from mp2graph.mining.ingest.row_canon import (
     canonicalize_row,
     derived_declaration,
     fixed_element,
-    written_in_two_orders,
 )
 from mp2graph.mining.provenance import ProvenanceMap, Rewrite, SourceSpan
 from mp2graph.mining.versions import REWRITE_RULES_VERSION
@@ -354,10 +354,9 @@ class DocContext:
     domains: dict[str, str] = field(default_factory=dict, compare=False)
     #: ``%@ run`` names: runs of letters the source defines as one symbol.
     runs: frozenset[str] = frozenset()
-    #: ``%@ label`` names: a symbol with a script letter that is no index.
+    #: ``%@ label`` names: a symbol with a script letter that is no index
+    #: (``t_a``), or none above the symbol (``t^a``).
     labels: frozenset[str] = frozenset()
-    #: Symbols the rows print with the same index letters in two orders.
-    two_orders: frozenset[str] = frozenset()
 
     @classmethod
     def build(
@@ -367,7 +366,6 @@ class DocContext:
         derived: dict[str, tuple[tuple[str, ...], str]] | None = None,
         *,
         redeclare: bool = True,
-        two_orders: frozenset[str] = frozenset(),
         readings: dict[str, tuple[str, ...]] | None = None,
     ) -> DocContext:
         header = _header_facts(tuple(ln for ln in text.splitlines() if "%@" in ln))
@@ -401,7 +399,6 @@ class DocContext:
             domains=header.domains,
             runs=header.runs,
             labels=header.labels,
-            two_orders=two_orders,
         )
 
     def row_context(self) -> RowContext:
@@ -418,7 +415,6 @@ class DocContext:
             readings=self.readings,
             redeclare=self.redeclare,
             domains=self.domains,
-            two_orders=self.two_orders,
         )
 
 
@@ -587,9 +583,10 @@ _LETTER_DECL_RE = re.compile(r"^\s*%@\s*letter\s+([A-Za-z_]\w*)\s+over=([A-Za-z_
 #: ``letter`` no part of the canonical header; no rule takes such a name apart.
 _RUN_DECL_RE = re.compile(r"^\s*%@\s*run\s+([A-Za-z_]\w*)")
 #: ``%@ label t_a``: the script ``a`` of ``t`` is part of the symbol's name and
-#: no index, whatever the letter stands for elsewhere. No part of the canonical
-#: header either.
-_LABEL_DECL_RE = re.compile(r"^\s*%@\s*label\s+([A-Za-z_]\w*)")
+#: no index, whatever the letter stands for elsewhere; ``%@ label t^a`` says so
+#: of the superscript alone (``t_{d}^{a}`` next to ``t_{a}``). No part of the
+#: canonical header either.
+_LABEL_DECL_RE = re.compile(r"^\s*%@\s*label\s+([A-Za-z_]\w*(?:\^\w+)?)")
 _TOK = r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
 _BOUND_IN_RE = re.compile(r"(" + _TOK + r"(?:\s*,\s*" + _TOK + r")*)\s*\\in(?![A-Za-z])")
 #: What stands in front of the last operand of a clause.
@@ -682,14 +679,31 @@ def _lone_indices(row: str) -> frozenset[str]:
     return frozenset(m.group(1) for q in pieces if (m := _LONE_INDEX_RE.fullmatch(q)))
 
 
-def _row_indices(m: re.Match[str]) -> frozenset[str]:
-    """:func:`_lone_indices` of the row a rewrite rule has matched in."""
+class _Row(NamedTuple):
+    """The row a script stands in: its text, and :func:`_lone_indices` of it."""
+
+    text: str = ""
+    lone: frozenset[str] = frozenset()
+
+
+def _row_of(m: re.Match[str]) -> _Row:
+    """The row a rewrite rule has matched in."""
     end = m.string.find("\n", m.start())
     start = m.string.rfind("\n", 0, m.start()) + 1
-    return _lone_indices(m.string[start : len(m.string) if end < 0 else end])
+    text = m.string[start : len(m.string) if end < 0 else end]
+    return _Row(text, _lone_indices(text))
 
 
-def _indices_of_run(run: str, ctx: DocContext, row: frozenset[str], *, by_name: bool) -> bool:
+def _bound_apart(word: str, row: _Row) -> bool:
+    r"""Whether the row binds each letter of an index word and not the word:
+    ``\sum_{o \in S, d \in S} q_{od}`` in a paper that also has a letter ``od``."""
+    if len(word) < 2 or not word.isalpha():
+        return False
+    bound = binder_letters(row.text)
+    return word not in bound and set(word) <= bound
+
+
+def _indices_of_run(run: str, ctx: DocContext, row: _Row, *, by_name: bool) -> bool:
     """Whether a run of letters in a script is one index per letter: every
     letter is bound in the document or stands alone in a slot of the same row.
     With ``by_name`` two different small letters that the header declares as
@@ -698,7 +712,7 @@ def _indices_of_run(run: str, ctx: DocContext, row: frozenset[str], *, by_name: 
     if run.lower() in SCRIPT_LABELS or (len(run) > 2 and len(set(run)) < len(run)):
         return False
     named = by_name and len(set(run)) == len(run) == 2 and run.islower()
-    return all(ch in ctx.bound or ch in row or (named and ch in ctx.families) for ch in run)
+    return all(ch in ctx.bound or ch in row.lone or (named and ch in ctx.families) for ch in run)
 
 
 #: A word of three letters or more set as text: no run of index letters.
@@ -706,7 +720,7 @@ _TEXT_WORD_RE = re.compile(r"\\(?:text|textrm|mathrm)\s*\{\s*([A-Za-z]{3,})\s*\}
 
 
 def _index_pieces(
-    piece: str, ctx: DocContext, row: frozenset[str] = frozenset(), *, by_name: bool = False
+    piece: str, ctx: DocContext, row: _Row = _Row(), *, by_name: bool = False
 ) -> list[str] | None:
     """The index expressions a script piece denotes, or ``None`` if the
     piece is not made of index letters (a label, or something else)."""
@@ -715,7 +729,7 @@ def _index_pieces(
         return None  # a word set as text, kept as such by text_ident_script
     w = _piece_word(q)
     if w is not None and w in ctx.bound:
-        return [w]
+        return list(w) if _bound_apart(w, row) else [w]
     om = _OFFSET_RE.fullmatch(q)
     if om is not None and _plain_name(om.group(1)) in ctx.bound:
         return [f"{_plain_name(om.group(1))} {om.group(2)} {om.group(3)}"]
@@ -872,6 +886,20 @@ def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
     return families
 
 
+def _listed_with_other_part(rest: list[str], family: str) -> bool:
+    """Whether the list a lone letter stands in (``k, k - 1 \\in S_low``) names
+    another part of the family its slot has (``S_up``): then the list is right."""
+    for clause in rest:
+        if re.fullmatch(r"[A-Za-z]\w*", clause):
+            continue
+        hit = re.match(
+            r"[A-Za-z]\w*(?:\s*[+-]\s*\w+)?\s*\\in\s*(?:\\mathcal\{)?\s*([A-Za-z]\w*)", clause
+        )
+        part = _plain_name(hit.group(1)) if hit else family
+        return part != family and part.split("_")[0] == family.split("_")[0]
+    return False
+
+
 def _forall_lone_letters_repl(m: re.Match[str], ctx: DocContext) -> str:
     """``\\forall i, j \\in J`` / ``\\forall f``: a lone letter in the tail gets
     the family the declared shapes give it in this row's algebra."""
@@ -888,11 +916,11 @@ def _forall_lone_letters_repl(m: re.Match[str], ctx: DocContext) -> str:
     out: list[str] = []
     for i, cl in enumerate(clauses):
         if re.fullmatch(r"[A-Za-z]\w*", cl):
-            if cl in families:
+            if cl in families and not _listed_with_other_part(clauses[i + 1 :], families[cl]):
                 out.append(rf"{cl} \in \mathcal{{{families[cl]}}}")
                 continue
             nxt = clauses[i + 1] if i + 1 < len(clauses) else ""
-            if re.match(r"[A-Za-z]\w*\s*\\in\b", nxt):
+            if re.match(r"[A-Za-z]\w*(?:\s*[+-]\s*\w+)?\s*\\in\b", nxt):
                 out.append(cl)  # ``i, j \in J``: i shares j's set, handled downstream
                 continue
             return m.group(0)
@@ -1023,11 +1051,29 @@ def _implicit_quantifier_repl(m: re.Match[str], ctx: DocContext) -> str:
         # A \qquad \forall after it would turn that tail into algebra; the rule
         # for free letters completes such a tail in its own spelling.
         return m.group(0)
-    families = _bare_letter_families(body, ctx)
+    families = {
+        letter: fam
+        for letter, fam in (_bare_letter_families(body, ctx) or {}).items()
+        if not _names_an_element(letter, ctx)
+    }
     if not families:
         return m.group(0)
     tail = ", ".join(rf"{letter} \in \mathcal{{{fam}}}" for letter, fam in families.items())
     return m.group(1) + body.rstrip() + r" \qquad \forall " + tail + m.group(3)
+
+
+def _names_an_element(letter: str, ctx: DocContext) -> bool:
+    """Whether a capital or a word in a slot stands for one element or is part
+    of a name (``a_{1, R}``, the last station; ``N^{T}``, through trains;
+    ``t_{bus, i}``; ``n2_S``, the element 2 S): neither the header nor a binder of
+    the document states it as an index. Greek letters and their primes are no
+    words."""
+    if letter in ctx.index_letters:
+        return False
+    if re.fullmatch(r"n\d+_[A-Z]", letter):
+        return True
+    greek = _GREEK_NAMES & {letter, letter.removesuffix("p"), letter.removesuffix("pp")}
+    return letter[0].isupper() or (re.fullmatch(r"[a-z]{3,}", letter) is not None and not greek)
 
 
 def _row_binder_letters(row: str) -> set[str]:
@@ -1062,9 +1108,10 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
         if prefix.count("{") != prefix.count("}"):
             continue
         shape = ctx.shapes.get(_plain_name(sm.group(1)))
-        if shape is None:
+        pieces = _script_pieces(sm.group(2))
+        if shape is None or len(pieces) != len(shape):
             continue
-        for k, piece in enumerate(_script_pieces(sm.group(2))[: len(shape)]):
+        for k, piece in enumerate(pieces):
             om = _OFFSET_RE.fullmatch(piece.strip())
             letter = _plain_name(om.group(1) if om else piece.strip())
             if (
@@ -1375,9 +1422,9 @@ def _bracketed_offset_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header or not _in_script(m):
         return m.group(0)
     letter, other, sign, step = m.groups()
-    row = _row_indices(m)
+    row = _row_of(m)
     if letter in ctx.params | ctx.variables or not all(
-        x in ctx.bound or x in row for x in (letter, other)
+        x in ctx.bound or x in row.lone for x in (letter, other)
     ):
         return m.group(0)
     if re.search(rf"(?<![A-Za-z0-9_\\]){letter}\s*\\left\(\s*[a-z]p{{0,2}}\s*\\right\)", m.string):
@@ -1821,8 +1868,8 @@ _LABELLED_RE = re.compile(
 
 def _recorded_label_repl(m: re.Match[str], ctx: DocContext) -> str:
     """A script letter the header records as part of a symbol's name
-    (``%@ label t_a``) joins the name: ``t_{e}^{a}`` is ``t_a_{e}``, also
-    where ``a`` is an index letter of the paper."""
+    (``%@ label t_a``, ``%@ label t^a``) joins the name: ``t_{e}^{a}`` is
+    ``t_a_{e}``, also where ``a`` is an index letter of the paper."""
     if not ctx.labels:
         return m.group(0)
 
@@ -1839,7 +1886,8 @@ def _recorded_label_repl(m: re.Match[str], ctx: DocContext) -> str:
         kept: list[str] = []
         for q in _split_top_commas(printed):
             w = _piece_word(q)
-            if w is not None and f"{name}_{w}" in ctx.labels:
+            recorded = {f"{name}_{w}", f"{name}{mark}{w}"} & ctx.labels
+            if w is not None and recorded:
                 name = base = f"{name}_{w}"
             else:
                 kept.append(inner(q))
@@ -1870,11 +1918,11 @@ def _bare_sup_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 
 def _superscript_repl(
-    m: re.Match[str], ctx: DocContext, *, want: str, row: frozenset[str] | None = None
+    m: re.Match[str], ctx: DocContext, *, want: str, row: _Row | None = None
 ) -> str:
     if not ctx.has_header:
         return m.group(0)
-    row = _row_indices(m) if row is None else row
+    row = _row_of(m) if row is None else row
 
     def inner(script: str | None) -> str | None:
         """A script that holds a scripted symbol of its own: that one first."""
@@ -1931,7 +1979,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         return m.group(0)
     base, sub = m.group(1), m.group(2)
     bname = _plain_name(base)
-    row = _row_indices(m)
+    row = _row_of(m)
     keep: list[str] = []
     labels: list[str] = []
     expanded = False
@@ -1948,7 +1996,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         numbered = _LETTER_DIGIT_RE.fullmatch(qs)
         if (
             numbered is not None
-            and (numbered.group(1) in ctx.bound or numbered.group(1) in row)
+            and (numbered.group(1) in ctx.bound or numbered.group(1) in row.lone)
             and len(_split_top_commas(sub)) + 1 == len(ctx.shapes.get(bname, ()))
         ):
             keep.extend(numbered.groups())  # a_{j 1} of a declared a_{i, k}: train j, station 1
@@ -2570,10 +2618,6 @@ def _body_span(text: str) -> tuple[int, int]:
 # ---------------------------------------------------------------------------
 
 
-#: The first rule that reads whole rows and may put indices in declared order.
-_FIRST_STRUCTURAL_RULE = "distribute_param"
-
-
 def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[str, ProvenanceMap]:
     """Apply the rewrite-rule table in order, recording provenance.
 
@@ -2601,13 +2645,8 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
     derived: dict[str, tuple[tuple[str, ...], str]] = {}
     readings: dict[str, tuple[str, ...]] = {}
     built: tuple[str, DocContext] | None = None  # the last context and its body
-    two_orders: frozenset[str] | None = None
 
     for rule in REWRITE_RULES:
-        if two_orders is None and rule.rule_id == _FIRST_STRUCTURAL_RULE:
-            # asked of the rows as printed: once a structural rule has put some
-            # of them in the declared order, every symbol would look like two
-            two_orders = written_in_two_orders(cur)
         new_chars: list[str] = []
         new_offsets: list[int] = []
         pos = 0
@@ -2625,7 +2664,6 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
                         cur,
                         derived,
                         redeclare=redeclare,
-                        two_orders=two_orders or frozenset(),
                         readings=readings,
                     )
                     built = (cur, ctx)

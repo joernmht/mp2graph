@@ -572,9 +572,8 @@ ratio parameter", "bind each index over its own family").
     the line as often as a factor.
 
 32. **A script is read from the inside out, and a label that is recorded is
-    a label** (extends points 5 and 28). Points 32 to 34 and the corrections
-    in them (`rewrite-2026.12.6`) come from reading accepted rows against
-    their print.
+    a label** (extends points 5 and 28). Points 32 to 38 (`rewrite-2026.12.6`)
+    come from reading accepted rows against their print.
 
     - *A script inside a script* is read first: `y_{v_{i}^{t}}` is `y` at the
       element that the table `v` names for `i` and `t`.
@@ -617,11 +616,64 @@ ratio parameter", "bind each index over its own family").
     - A set under the name of another family (`\sum_{a \in C^{+}}`, the arcs of
       a cycle) holds elements of the family its letter is stated over.
 
+35. **A capital in the place of an index names one element** (`a_{1, R}`, the
+    last station; `x_{i, D}`, the depot) unless the header or a binder of the
+    document states it as an index letter (`q_{C}` for a cycle `C`). Before, a
+    row without quantifiers was stated for every element of the family.
+
+36. **`%@ label t^a` records a label above the indices only** (extends point
+    32): `t_{d}^{a}` is `t_a` at `d`, while `t_{a}` in the same document stays
+    `t` at the index `a`.
+
+37. **What is printed in front of a set decides over the place of a letter.**
+
+    - A letter and its neighbour (`k, k - 1 \in S`) both lie in the set, and so
+      do the letters of a list (`k, s \in \bar{S}`), also where the declared
+      shape has another part of the set in the place of one of them.
+    - A symbol printed with another number of indices than it is declared with
+      says nothing about the families of its letters. Such a row is refused
+      anyway; its letters used to take the families of the wrong places, which
+      a caller that repairs declarations from the rows would then record.
+
+38. **A set that the row quantifies is an element of the row.** In
+    `\sum_{a \in C^{+}} x_{a} - \sum_{a \in C^{-}} x_{a} = T q_{C}` for all
+    `C \in \mathcal{C}` the arcs `a` do not range over the cycles. The sum runs
+    over the family of `a`, and a 0/1 factor indexed by `a` and `C` says which
+    arcs belong to `C`; the same holds for a clique (`\sum_{a \in C} x_{a}
+    \leq 1`). Before, `a` was bound over the family of the cycles, or the factor
+    did not name `C`. Printed in calligraphic letters the name is the family,
+    also next to a letter of the same name. Where the family of the quantified
+    set is not known (pairs of sets `(U, V) \in O`) the row is refused: it used to
+    be read with two fixed sets, its quantifier gone without a record.
+
+    - The indices of a symbol stay in the printed order. The reader sorted them
+      into the declared order where the families of the letters allowed it; in
+      the lab corpus that changed nine rows of four papers, each against its
+      print, and no row needs it.
+    - An index letter of several characters (`\mathit{od} \in \mathcal{OD}`)
+      gives its set to the rows like any other letter, so a restriction by it
+      (`P_{od}`) is kept. In a row that binds each of its letters and not the
+      word (`\sum_{o, d} q_{od}`) it stays a pair of indices.
+    - What stands in the place of an index and is bound nowhere names one
+      element: a capital (point 35), a word of three or more small letters
+      (`q_{\mathit{van}, i}`; Greek names are letters) and a multiple of a
+      capital (`x_{k, 2 N}`, the last of `2N` places). The row used to be stated
+      for every element of the family. A multiple of a small letter
+      (`x_{2 i}`) is refused.
+    - A word that opens a clause of a tail (`for i \in I`, `for all`, `each`)
+      is no index, and a name with a label in front of the first letter of a
+      tail (`l_{ij} w_{\max}, i, j \in S`) is a factor of the algebra, not a
+      member of the list.
+    - In a row without a tail only the letters that index its symbols are in
+      scope for a 0/1 factor. A letter that nothing but the binder of a sum names
+      (`c \in C_{k}` in an objective that has no `k` elsewhere) has no value there:
+      the factor would hold a free index, the row is read as printed instead.
+
 @@MEASURED@@
 
 ## Consequences
 
-- Rule table `rewrite-2026.12.6` (78 rules: points 24 to 34; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.6` (78 rules: points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.

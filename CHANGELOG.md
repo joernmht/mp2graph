@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   1 when no solution was found** (it exited 0 on an infeasible model).
   New `--version`; `convert` routes through `mp2graph.formats` (ADR-0012).
 - **Readings that were wrong are refused or corrected** (rule set
-  `rewrite-2026.12.6`, ADR-0018 points 24 to 34). A function of one symbol
+  `rewrite-2026.12.6`, ADR-0018 points 24 to 38). A function of one symbol
   (`f(x)`), a function word (`sgn`), a number in brackets behind a symbol
   (`x_{i}(1)`: the element 1 where the shape has a place for it), two
   relations separated by a comma, `= 0 or 1`, and a number next to a symbol
@@ -28,7 +28,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A sum over a named pair (`a = (i, j) \in A`) runs over what each term
   names, not over the pair and both of its ends; the restriction of the outer
   one of two nested sums is no longer dropped; a letter that an equation in the
-  binder fixes is not summed over its whole family.
+  binder fixes is not summed over its whole family. A capital in the place of an
+  index (`a_{1, R}`, the last station) names one element: the row is not stated
+  for every element of the family any more, unless the header or a binder makes
+  the capital an index letter; the same holds for a word (`q_{\mathit{van}, i}`)
+  and for a multiple of a capital (`x_{k, 2 N}`). In the rows of cycles and cliques
+  (`\sum_{a \in C} x_{a} \leq 1` for all `C`) the sum runs over the arcs, with a
+  0/1 factor for the ones in `C`, not over the family of the cliques. The indices
+  of a symbol are never sorted into the declared order. The word `for` in front
+  of a quantifier is no index, and a labelled factor in front of the comma that
+  opens a tail is no longer lost.
 - Case distinctions whose branches hold variables are read (before, only
   distinctions of constants): each branch is multiplied with a derived 0/1
   parameter.
@@ -45,9 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **A condition behind the "such that" of a sum over variables is kept as a 0/1
   factor** (point 29), as are several restrictions of one sum and a range with
   a condition.
-- **`%@ label <name>` in a header** (point 32): the script letter of the name is
-  part of it (`t^{a}`, `t^{d}`: arrival, departure) although the document also
-  uses the letter as an index.
+- **`%@ label <name>` in a header** (points 32 and 36): the script letter of the
+  name is part of it (`t_a`, `t_d`: arrival, departure) although the document
+  also uses the letter as an index; `%@ label t^a` says so of the superscript
+  alone.
 - **`%@ run <name>` in a header** (point 25): a run of letters the paper uses as
   one symbol (`t d_{i}`) is joined wherever it is printed letter by letter.
 - **19 rules for printed forms** (point 27, module

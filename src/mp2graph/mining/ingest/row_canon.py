@@ -286,9 +286,6 @@ class RowContext:
     redeclare: bool = True
     #: Declared domain of every variable (``binary``, ``non_negative``, ...).
     domains: dict[str, str] = field(default_factory=dict)
-    #: Symbols the document prints with the same index letters in two orders
-    #: (:func:`written_in_two_orders`): their order is never changed.
-    two_orders: frozenset[str] = frozenset()
 
     def domain(self, name: str) -> str:
         """The domain of a declared or derived variable."""
@@ -315,34 +312,10 @@ class RowContext:
         return name in self.params or (name in self.derived and not self.is_var(name))
 
 
-_SCRIPTED_RE = re.compile(
-    r"(?<![\\A-Za-z0-9_])(\\mathit\{[^{}]*\}|[A-Za-z]\w*?)"
-    r"((?:\s*[_^]\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})+)(\s*\\left\([^()]*\\right\))?"
-)
-
-
-@lru_cache(maxsize=64)
-def written_in_two_orders(body: str) -> frozenset[str]:
-    """Names that ``body`` writes with the same index letters in two orders
-    (``x_{i j k}`` next to ``x_{j i k}``)."""
-    seen: dict[str, dict[tuple[str, ...], tuple[str, ...]]] = {}
-    out: set[str] = set()
-    for m in _SCRIPTED_RE.finditer(body):
-        name = re.sub(r"\\mathit\{([^{}]*)\}", r"\1", m.group(1)).replace("\\_", "_")
-        letters = tuple(
-            re.findall(r"[A-Za-z]\w*", re.sub(r"\\(?!mathit)[A-Za-z]+", " ", m.group(2)))
-        )
-        if len(set(letters)) < 2:
-            continue
-        first = seen.setdefault(name, {}).setdefault(tuple(sorted(letters)), letters)
-        if first != letters:
-            out.add(name)
-    return frozenset(out)
-
-
+_PRINTED_LETTER = r"(?:\\mathit\{[A-Za-z]\w*\}|[A-Za-z]\w*)"  # i, \mathit{od}
 _EXACT_BINDER_RE = re.compile(
-    r"(?<![\\A-Za-z0-9_])([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)\s*\\in\s*"
-    r"(?:\\mathcal\{([A-Za-z_]\w*)\}|\\mathit\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))"
+    rf"(?<![\\A-Za-z0-9_])(?<!\\mathit\{{)({_PRINTED_LETTER}(?:\s*,\s*{_PRINTED_LETTER})*)\s*\\in\s*"
+    r"(?:\\mathcal\{([A-Za-z_]\w*)\}|\\mathit\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*)(?<!_))"
     r"(?![A-Za-z0-9_]|\s*[_^(]|\s*\\left\()"
 )
 
@@ -354,7 +327,7 @@ def body_letter_families(body: str) -> dict[str, str]:
     for m in _EXACT_BINDER_RE.finditer(body):
         fam = m.group(2) or m.group(3) or m.group(4)
         for letter in re.split(r"\s*,\s*", m.group(1)):
-            seen.setdefault(letter, set()).add(fam)
+            seen.setdefault(re.sub(r"\\mathit\{(.*)\}", r"\1", letter), set()).add(fam)
     return {k: next(iter(v)) for k, v in sorted(seen.items()) if len(v) == 1}
 
 
@@ -926,6 +899,10 @@ class _Reader:
         self.shadowed: set[str] = set()
         #: index letters the tail of the row names (the row quantifies them)
         self.outer: set[str] = set()
+        #: letters the row is stated for (its tail binds them by a membership): a
+        #: set of that name is an element of the row (``a \\in C`` under
+        #: ``\\forall C \\in \\mathcal{C}``)
+        self.elements: frozenset[str] = frozenset()
         #: the row is an objective: a number, so every letter of it is summed
         self.objective = False
         #: index letters of the summand whose binder is read at the moment
@@ -945,6 +922,7 @@ class _Reader:
         sub.usage = self.usage
         sub.shadowed = self.shadowed
         sub.outer = self.outer
+        sub.elements = self.elements
         sub.around = self.around
         sub.objective = self.objective
         sub.row_id = self.row_id
@@ -1632,7 +1610,7 @@ class _Reader:
                 self.take()
                 continue
             break
-        subs = self.reorder(name, self.split_runs(subs))
+        subs = self.split_runs(subs)  # in the printed order, whatever is declared
         for piece in subs:
             if not _PIECE_OK_RE.fullmatch(piece):
                 raise _Refuse(f"subscript {piece!r} on {name!r} is not an index expression")
@@ -1644,7 +1622,9 @@ class _Reader:
                 # f (v_{b}): a function of a decision, not a value read at an
                 # index; d_{1} next to a variable d is the first of the indices d
                 raise _Refuse(f"{name!r} is read at the decision {at.group(1)!r}")
-            if m and pos < len(shape):
+            if m and len(subs) == len(shape):
+                # x_{i, j, t} of an x declared over two families: its places
+                # say nothing about the letters
                 self.usage.setdefault(m.group(), set()).add(shape[pos])
         return _Sym(name, tuple(subs))
 
@@ -1700,32 +1680,6 @@ class _Reader:
             else:
                 out.append(piece)
         return out
-
-    def reorder(self, name: str, subs: list[str]) -> list[str]:
-        """Written subscript order -> declared shape order, when the body
-        binds every letter over one family and those families are exactly the
-        declared shape in another order (``x_{a, k}`` against ``shape=K,A``).
-        Callers that repair declarations see the printed order: the shape is
-        what they correct."""
-        shape = self.ctx.shape(name)
-        if len(shape) < 2 or len(subs) != len(shape) or len(set(shape)) != len(shape):
-            return subs
-        if not self.ctx.redeclare:
-            return subs
-        if name in self.ctx.derived or name.startswith("prod_"):
-            return subs  # the reader wrote this symbol itself: its order is meant
-        fams: list[str] = []
-        for piece in subs:
-            m = re.match(_IDX_ATOM, piece)
-            fam = self.ctx.letter_family.get(m.group()) if m else None
-            if fam is None:
-                return subs
-            fams.append(fam)
-        if tuple(fams) == shape or sorted(fams) != sorted(shape):
-            return subs
-        if name in self.ctx.two_orders:
-            return subs  # x_{i, j} and x_{j, i} are two elements: the order says which
-        return [subs[fams.index(f)] for f in shape]
 
 
 _MATHIT_RE = re.compile(r"\\mathit\{([^{}]*)\}")
@@ -1790,13 +1744,22 @@ def _sub_pieces(inner: str) -> list[str]:
     ``d_{v, s}``); an index given by a map in function notation
     (``q_{i, t(\\delta)}``) is spelled like the subscripted form
     ``t_{\\delta}``; identifiers separated by spaces are separate indices
-    (the MathML-derived spelling of ``x_{ij}``).
+    (the MathML-derived spelling of ``x_{ij}``). A number and a capital between
+    two commas are one element, ``d_{k, 2 S}`` the last station of a line that
+    runs over ``S`` stations in each direction.
     """
     out: list[str] = []
-    for raw in _split_top(inner):
+    pieces = _split_top(inner)
+    for raw in pieces:
         if not raw.strip():
             continue
         p = _norm_piece(raw)
+        multiple = re.fullmatch(r"(\d+)\s+([A-Za-z])", p) if len(pieces) > 1 else None
+        if multiple is not None:
+            if multiple.group(2).islower():
+                raise _Refuse("a multiple of an index letter in an index place")
+            out.append(f"n{multiple.group(1)}_{multiple.group(2)}")
+            continue
         tm = _TUPLE_PIECE_RE.fullmatch(p)
         if tm is not None and "," in (tm.group(1) or tm.group(2) or ""):
             out.extend(_sub_pieces(tm.group(1) or tm.group(2)))
@@ -2048,9 +2011,10 @@ def _indicators(
     restriction binds and by every other bound letter it names (``p``); its
     name is spelled from the rest of the restriction (sets, data, relations),
     so the same restriction gets the same factor in every row. A restriction
-    whose letters have no single family, that names a symbol with the name of a
-    letter, or whose name another shape already holds, has no factor: the
-    caller then reads the sum as before (widened and recorded).
+    whose letters have no single family, or that names a symbol and a letter of
+    one name where the print does not say which is meant (a set stands behind
+    ``\\in``, a letter inside a script), has no factor: the caller then reads
+    the sum as before (widened and recorded).
     """
     ctx = rd.ctx
     fam_of = dict(pairs)
@@ -2061,8 +2025,10 @@ def _indicators(
     for printed, own in specs:
         text = _SPACED_LABEL_RE.sub(lambda m: _joined_label(m, row_letters | set(fam_of)), printed)
         toks = _lex(text)
-        for t in toks:
+        for k, t in enumerate(toks):
             parts = t.val.split("_") if t.kind == "name" else []
+            if own and not k and _set_of_the_row(t, rd) is not None:
+                continue  # C_plus under \forall C: the reader knows which part is the letter
             if len(parts) > 1 and any(p in row_letters for p in parts):
                 # S_l (S^{l} glued) under \forall l: the set
                 # depends on a letter of the row that its name has swallowed
@@ -2081,6 +2047,15 @@ def _indicators(
                     # letters it depends on cannot be told
                     raise _Refuse("a restriction with two names side by side")
                 scripted = after is not None and after.val in ("_", "^")
+                if k > 1 and toks[k - 2].val == r"\mathcal":
+                    words.append(t.val)  # T' \in \mathcal{T}: the set, next to a letter T
+                    continue
+                named = toks[k - 1].val in _BEFORE_A_SET if k else bool(own)
+                element = _set_of_the_row(t, rd) if named else None
+                if element is not None and element not in own:
+                    words.append(t.val)  # a \in C^{+}: which C the row says
+                    letters.append(element)
+                    continue
                 if scripted and ctx.shape(t.val):
                     words.append(t.val)  # l_{i} = l: the symbol l, then the letter
                     continue
@@ -2214,7 +2189,7 @@ def _check_factor_scope(
     scope = {
         **{
             x: _letter_family(x, rd)
-            for x in (*rd.outer, *sorted(rd.around), *rd.usage)
+            for x in (*rd.outer, *sorted(rd.elements), *sorted(rd.around), *rd.usage)
             if x not in fam_of
         },
         **fam_of,
@@ -2246,11 +2221,50 @@ def _homonym_letter(name: str, ctx: RowContext) -> bool:
     return bool(ctx.shape(name)) and name in ctx.letter_family
 
 
+def _without_binders(toks: list[_Tok]) -> list[_Tok]:
+    """``toks`` without what stands under and above its sums."""
+    out: list[_Tok] = []
+    i = 0
+    while i < len(toks):
+        out.append(toks[i])
+        summed = toks[i].kind == "cmd" and toks[i].val == r"\sum"
+        i += 1
+        while summed and i + 1 < len(toks) and toks[i].val in "_^" and toks[i + 1].kind == "lb":
+            i = _group_end(toks, i + 1) + 1
+    return out
+
+
+def _script_letters(toks: list[_Tok]) -> set[str]:
+    """The names in the scripts of ``toks`` that are not the set of a binder."""
+    return {
+        t.val
+        for k, (t, depth) in enumerate(zip(toks, _depths(toks), strict=True))
+        if depth and t.kind == "name" and toks[k - 1].val not in _BEFORE_A_SET
+    }
+
+
+def _set_of_the_row(t: _Tok, rd: _Reader) -> str | None:
+    r"""The letter of the row that a set printed as ``t`` is or is a part of:
+    ``C`` for ``C`` and ``C^{+}`` under ``\forall C \in \mathcal{C}`` (the
+    arcs of a clique or a cycle, not the family of the cliques)."""
+    base = re.sub(r"_.*$", "", t.val)
+    if t.kind != "name" or base not in rd.elements or _letter_family(base, rd) is None:
+        return None
+    return base
+
+
 def _letter_family(letter: str, rd: _Reader) -> str | None:
     fams = rd.usage.get(letter)
     if fams and len(fams) == 1:
         return next(iter(fams))
-    return rd.ctx.letter_family.get(letter)
+    home = rd.ctx.letter_family.get(letter)
+    if home is None and letter in rd.elements and letter[1:].endswith("p"):
+        return _letter_family(letter[:-1], rd)  # (p, p') \in P: p' goes with p
+    return home
+
+
+#: Words of a tail that a publisher sets like symbols (``, for i \\in S``).
+_CLAUSE_WORDS: Final = frozenset({"and", "for", "forall", "all", "each", "every"})
 
 
 def _split_clause_toks(toks: list[_Tok]) -> list[list[_Tok]]:
@@ -2265,7 +2279,7 @@ def _split_clause_toks(toks: list[_Tok]) -> list[list[_Tok]]:
             or (t.kind == "cmd" and t.val in (r"\mid", r"\vert", r"\colon"))
             or (t.kind == "cmd" and t.val in (r"\forall", r"\land", r"\wedge", *_SPACERS))
             or (t.kind == "text" and t.val.lower() in ("and", "for all", "for", "for each", ""))
-            or (t.kind == "name" and t.val in ("and",))
+            or (t.kind == "name" and t.val in _CLAUSE_WORDS)
             or _is_or(t)
         )
         if is_sep:
@@ -2741,6 +2755,13 @@ def _clauses(
             if len(ins) > 1:
                 raise _Refuse("several memberships in one clause")
             fam = _family_name(rhs, src)
+            element = _set_of_the_row(rhs[0], rd) if rhs else None
+            if element in {t.val for t in lhs}:
+                element = None
+            elif element is not None:
+                fam = None  # a \in C under \forall C: a part of the family of a
+            elif not tail and rd.outer and rhs and rhs[0].val in rd.elements:
+                raise _Refuse(f"a sum over {rhs[0].val!r}, which the row quantifies")
             # --- left side: letters, a tuple, or name = tuple
             letters: list[str] = []
             tuple_letters: list[str] = []
@@ -2792,13 +2813,18 @@ def _clauses(
                     and lt[1].val in "+-"
                     and (len(lt) == 3 or lt[2].kind == "name")
                 )
-                if offset and not ctx.is_symbol(lt[0].val) and named is None:
+                of_neighbour = offset and not ctx.is_symbol(lt[0].val) and named is None
+                if of_neighbour:
                     check_data(lt[2:])
                     widened = True
-                    continue
+                    if lt[0].val not in pending:
+                        continue
+                    letters = [lt[0].val]  # k, k - 1 \in S: k lies in S like its neighbour
+                    pending.remove(lt[0].val)
                 # o_{g} \in N, f(v) \in L_{r}: data of a letter lies in a set
                 of_letter = (
-                    named is None
+                    not of_neighbour
+                    and named is None
                     and len(lt) > 1
                     and lt[0].kind == "name"
                     and (lt[1].kind == "open" or (lt[1].kind == "op" and lt[1].val in "_^"))
@@ -2811,7 +2837,8 @@ def _clauses(
                     else:
                         widened = True
                     continue
-                raise _Refuse("binder subject not understood")
+                if not of_neighbour:
+                    raise _Refuse("binder subject not understood")
             if not tail and letters and set(letters) | set(pending) <= rd.given:
                 # i, j \in B_{r} \cap B_{r'}: a condition on r', stated for the row's i, j
                 if narrow is not None:
@@ -2936,7 +2963,7 @@ def _clauses(
                         if letter not in subject:
                             bind(letter, None, exact=True)
                     shared = []
-            restricted = family is not None and not exact
+            restricted = element is not None or (family is not None and not exact)
             # (r, s) \in R_{b}^{2}: pairs of elements of R
             power = (
                 family in ctx.indices
@@ -2964,6 +2991,8 @@ def _clauses(
                 continue
             for letter in shared:
                 home = _letter_family(letter, rd)
+                if home and family and re.sub(r"_.*$", "", home) == re.sub(r"_.*$", "", family):
+                    home = family  # k, s \in S_low, k in a slot over S_up: the list is right
                 if home is not None or family is None or named is not None or tuple_letters:
                     bind(letter, home, exact=True)
                 else:
@@ -3314,11 +3343,15 @@ def _tail_start(toks: list[_Tok], ctx: RowContext) -> int:
                     continue
                 # "... q_{f, l} l, f \in F": a letter of a sum of the row,
                 # written after a factor and before the comma, is a factor of
-                # the summand (the value of the index); the tail starts behind it
+                # the summand (the value of the index); the tail starts behind
+                # it, and behind a name with a label ("(j - i) w_{max} , i \\in I")
                 factor = (
                     crossed
                     and j >= 1
-                    and toks[j].val in summed
+                    and (
+                        toks[j].val in summed
+                        or not SCRIPT_LABELS.isdisjoint(toks[j].val.split("_")[1:])
+                    )
                     and not ctx.is_symbol(toks[j].val)
                     and toks[j - 1].kind in ("rb", "close", "name", "num")
                 )
@@ -4558,6 +4591,12 @@ def _canonicalize(
         and not ctx.is_symbol(t.val)
         and not (before is not None and before.val in _BEFORE_A_SET)
     }
+    # what the row is stated for; without a tail, what its symbols are indexed by
+    rd.elements = frozenset(
+        _membership_letters(text[tail[0].start : tail[-1].end])
+        if tail
+        else _script_letters(_without_binders(alg)) & ctx.bound
+    )
     widened = False
 
     def side(lo: int, hi: int) -> list[_Mono]:
