@@ -20,13 +20,18 @@ from typing import Final
 __all__ = [
     "AND_RE",
     "ARC_RE",
+    "BARE_RANGE_RE",
     "BRACED_BINDER_RE",
     "CHAIN_RE",
     "FORALL_WORDS_RE",
     "INTERVAL_RE",
+    "LETTER_SET_RE",
     "NESTED_TUPLE_RE",
+    "POWER_TUPLE_RE",
     "PRIME_GAP_RE",
     "SCRIPT_GAP_RE",
+    "SIGNED_LETTER_RE",
+    "SPACED_DOTS_RE",
     "STACKED_LINES_RE",
     "STACKED_RE",
     "TUPLE_SEMICOLON_RE",
@@ -35,9 +40,12 @@ __all__ = [
     "indexed_letters",
     "interval_repl",
     "nested_tuple_repl",
+    "power_tuple_repl",
     "prime_gap_repl",
+    "signed_letter_repl",
     "stacked_lines_repl",
     "stacked_repl",
+    "tail_group_repl",
     "with_indexed_letters",
 ]
 
@@ -70,6 +78,121 @@ FORALL_WORDS_RE: Final = re.compile(
     rf"|\\forall(?![A-Za-z])\s*)"
     rf"|{_BOX}\{{\s*for\s+(?:all|each|every|any)\s*\}}{_GAP}"
 )
+
+# --- dots and ranges ---------------------------------------------------------
+
+#: Three dots typed one by one (``1 , . . . , n``).
+SPACED_DOTS_RE: Final = re.compile(r"(?<![.\d])\.(?:\s*\.){2}(?!\s*\.)")
+#: ``i = 1 \ldots n``: the range without its commas (start, dots, what follows).
+BARE_RANGE_RE: Final = re.compile(
+    rf"(=\s*(?:-?\d+|{_MEMBER}))\s*(\\(?:ldots|cdots|dots|hdots)(?![A-Za-z]))\s*(?=[A-Za-z0-9\\|])"
+)
+
+# --- letters written as a set ------------------------------------------------
+
+_BRACE_L = r"(?:\\left\s*)?\\\{"
+_BRACE_R = r"(?:\\right\s*)?\\\}"
+#: ``\{i , j\} \subseteq J`` and ``\{i , j\} \in Q``: letters between braces.
+LETTER_SET_RE: Final = re.compile(
+    rf"{_BRACE_L}\s*({_MEMBER}(?:\s*,\s*{_MEMBER})+)\s*{_BRACE_R}\s*"
+    r"(\\subseteq|\\subset|\\in)(?![A-Za-z])"
+)
+
+
+def letter_set_repl(m: re.Match[str]) -> str:
+    r"""A set of letters inside a family is a letter each: ``i , j \in J``. A
+    set of letters that is itself an element (``\{i , j\} \in Q``) is the pair
+    ``\left(i , j\right)``."""
+    if m.group(2) == r"\in":
+        return rf"\left({m.group(1)}\right) \in"
+    return rf"{m.group(1)} \in"
+
+
+# --- a tail in parentheses ---------------------------------------------------
+
+_LAST_GROUP_RE: Final = re.compile(
+    r"\\left\(((?:(?!\\left|\\right|\\forall)[^&\n])*)\\right\)(\s*[.,;]?\s*(?:\\end\{\w+\}\s*)*)$"
+)
+_SCRIPTS = r"(?:\s*[_^]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[A-Za-z0-9']))*"
+_WRAPPED = r"(?:\\(?:mathcal|mathbb|mathbf|mathit|mathrm|mathscr|text)\s*\{[^{}]*\}|\\?[A-Za-z]\w*)"
+_ONE_NAME = rf"{_WRAPPED}{_SCRIPTS}"
+_RANGE_END = (
+    rf"(?:\d+|{_ONE_NAME}|\\left\s*\||\|\s*{_ONE_NAME}\s*\|)(?:\s*[+-]\s*(?:\d+|{_ONE_NAME}))?"
+)
+#: What one clause between two commas of such a group may be.
+_RANGE_START_RE: Final = re.compile(rf"{_ONE_NAME}\s*=\s*{_RANGE_END}")
+_MEMBERSHIP_RE: Final = re.compile(rf"{_ONE_NAME}\s*\\in(?![A-Za-z])\s*{_ONE_NAME}")
+_DOTS_RE: Final = re.compile(r"\\(?:ldots|cdots|dots|hdots|dotsc|dotsb)")
+_LONE_RE: Final = re.compile(_RANGE_END)
+_RELATION_RE: Final = re.compile(r"[=<>]|\\(?:leq?|geq?|leqslant|geqslant)(?![A-Za-z])")
+
+
+def _top_level_commas(text: str) -> list[str]:
+    depth = 0
+    clauses = [""]
+    for ch in text:
+        depth += (ch in "({") - (ch in ")}")
+        if ch == "," and depth == 0:
+            clauses.append("")
+        else:
+            clauses[-1] += ch
+    return [c.strip() for c in clauses]
+
+
+def _is_quantifier_list(text: str) -> bool:
+    r"""``i = 1 , \ldots , n , s \in S``: ranges and memberships, nothing else.
+    A range is a start with dots behind it; a lone name is a letter in front
+    of a membership or the end of a range, never anything by itself."""
+    clauses = _top_level_commas(text)
+    found = False
+    k = 0
+    while k < len(clauses):
+        clause = clauses[k]
+        if _MEMBERSHIP_RE.fullmatch(clause):
+            found = True
+        elif _RANGE_START_RE.fullmatch(clause):
+            # numbers, then the dots, then the end: "1 , 2 , \ldots , n"
+            k += 1
+            while k < len(clauses) and re.fullmatch(r"\d+", clauses[k]):
+                k += 1
+            if k + 1 >= len(clauses) or not _DOTS_RE.fullmatch(clauses[k]):
+                return False
+            k += 1
+            if not _LONE_RE.fullmatch(clauses[k]):
+                return False
+            found = True
+        elif not re.fullmatch(_ONE_NAME, clause):
+            return False
+        k += 1
+    return found
+
+
+def tail_group_repl(row: str) -> str:
+    r"""``x_{i} \leq 1 \left(i = 1 , \ldots , n\right)`` -> ``..., \forall i = 1 ,
+    \ldots , n``: a group behind the relation that only lists index ranges and
+    memberships is the quantifier of the row."""
+    m = _LAST_GROUP_RE.search(row)
+    if m is None or _RELATION_RE.search(row[: m.start()]) is None:
+        return row
+    if not _is_quantifier_list(m.group(1)):
+        return row
+    return f"{row[: m.start()].rstrip(' ,')} , \\forall {m.group(1).strip()} {m.group(2).strip()}"
+
+
+# --- letters with a sign -----------------------------------------------------
+
+#: ``r^{+}`` as one index in a script (the next element, the one before).
+SIGNED_LETTER_RE: Final = re.compile(
+    r"(?<=[{,])(\s*)([a-z]|\\mathit\{[a-z]+\})\s*\^\s*\{\s*([+-])\s*\}(?=\s*[,}])"
+)
+
+
+def signed_letter_repl(m: re.Match[str]) -> str:
+    r"""``x_{u, r^{+}}`` -> ``x_{u, r_plus}``: a letter with a sign is a letter
+    of its own, spelled as everywhere else in the row."""
+    name = re.sub(r"\\mathit\{([^{}]*)\}", r"\1", m.group(2))
+    return m.group(1) + name + ("_plus" if m.group(3) == "+" else "_minus")
+
 
 # --- lines stacked under a sum -----------------------------------------------
 
@@ -138,6 +261,29 @@ NESTED_TUPLE_RE: Final = re.compile(
 
 def nested_tuple_repl(m: re.Match[str]) -> str:
     return r"\left(" + re.sub(r"\\left\(|\\right\)", "", m.group(1)).strip() + r"\right)"
+
+
+# --- a tuple over a power of a set -------------------------------------------
+
+#: ``(r, s) \in R_{b}^{2}``: the tuple, the set, its subscript, the power.
+POWER_TUPLE_RE: Final = re.compile(
+    rf"\\left\(\s*(?P<members>{_MEMBER}(?:\s*,\s*{_MEMBER})+)\s*\\right\)\s*\\in\s*"
+    rf"(?P<set>(?:\\mathcal|\\mathbf)\{{\s*[A-Za-z]\w*\s*\}}|[A-Z]\w*)"
+    rf"(?P<sub>\s*_\s*\{{{_N1}\}})?\s*\^\s*\{{\s*(?P<power>[2-9])\s*\}}"
+)
+
+
+def power_tuple_repl(m: re.Match[str], single: Collection[str]) -> str:
+    r"""``(r, s) \in R_{b}^{2}`` -> ``r \in R_{b} , s \in R_{b}`` when the tuple
+    has as many members as the power says and ``R`` is a set of single elements
+    (``single``: the families some letter runs over by itself). For a set of
+    pairs the numeral is a label (``A^{2}``: the arcs of the second kind)."""
+    members = [x.strip() for x in m.group("members").split(",")]
+    name = re.sub(r"\\math(?:cal|bf)\{\s*([^{}]*?)\s*\}", r"\1", m.group("set"))
+    if len(members) != int(m.group("power")) or name not in single:
+        return m.group(0)
+    base = m.group("set") + (m.group("sub") or "")
+    return " , ".join(rf"{x} \in {base}" for x in members)
 
 
 #: ``(u, t ; v, s)``: a semicolon between the ends of an arc

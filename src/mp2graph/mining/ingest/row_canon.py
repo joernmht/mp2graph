@@ -43,7 +43,7 @@ provenance shows which rows are exact and which were widened.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from functools import lru_cache
@@ -61,6 +61,13 @@ __all__ = [
     "scan_symbols",
 ]
 
+
+#: Functions of one expression that no linear row holds. A header may declare
+#: the word as a parameter; in front of a bracket it stays the function.
+NONLINEAR_FUNCTIONS: Final = frozenset(
+    {"arccos", "arcsin", "arctan", "cos", "cosh", "exp", "ln", "log", "sgn", "sign", "sin"}
+    | {"sinh", "sqrt", "tan", "tanh"}
+)
 
 #: Words that, written as a subscript or superscript, name a variant of the
 #: symbol (a bound, a phase, a direction) and never a run of index letters.
@@ -265,6 +272,8 @@ class RowContext:
     #: Derived parameters created so far: name -> (shape, definition). Shared
     #: and mutable on purpose: the normalizer collects them across rows.
     derived: dict[str, tuple[tuple[str, ...], str]] = field(default_factory=dict)
+    #: What the restriction behind every 0/1 factor says, its letters numbered.
+    readings: dict[str, tuple[str, ...]] = field(default_factory=dict)
     #: What the emission of the current row read against a declaration
     #: (cleared per row): a non-empty list makes the row a widened one.
     departures: list[str] = field(default_factory=list)
@@ -273,12 +282,9 @@ class RowContext:
     redeclare: bool = True
     #: Declared domain of every variable (``binary``, ``non_negative``, ...).
     domains: dict[str, str] = field(default_factory=dict)
-    #: The rows the reader's row stands in (for :meth:`both_orders`).
-    body: str = ""
-
-    def both_orders(self) -> frozenset[str]:
-        """The symbols some row writes with the same letters in two orders."""
-        return _written_in_two_orders(self.body)
+    #: Symbols the document prints with the same index letters in two orders
+    #: (:func:`written_in_two_orders`): their order is never changed.
+    two_orders: frozenset[str] = frozenset()
 
     def domain(self, name: str) -> str:
         """The domain of a declared or derived variable."""
@@ -312,7 +318,7 @@ _SCRIPTED_RE = re.compile(
 
 
 @lru_cache(maxsize=64)
-def _written_in_two_orders(body: str) -> frozenset[str]:
+def written_in_two_orders(body: str) -> frozenset[str]:
     """Names that ``body`` writes with the same index letters in two orders
     (``x_{i j k}`` next to ``x_{j i k}``)."""
     seen: dict[str, dict[tuple[str, ...], tuple[str, ...]]] = {}
@@ -367,8 +373,10 @@ _LEX_RE = re.compile(
   | (?P<num>\d+(?:\.\d+)?)
   | (?P<mathit>\\mathit\{\s*(?P<mi>[A-Za-z_][\w\\]*)\s*\})
   | (?P<text>\\(?:text|textrm|mathrm|textit|textbf|mbox|operatorname)\s*\{(?P<tx>[^{}]*)\})
-  | (?P<left>\\left\s*(?P<ld>\\\{|\\langle|\\lfloor|\\lceil|\\\||\\lbrace|[(\[|.〈]))
-  | (?P<right>\\right\s*(?P<rd>\\\}|\\rangle|\\rfloor|\\rceil|\\\||\\rbrace|[)\]|.〉]))
+  | (?P<left>\\left\s*(?P<ld>\\\{|\\langle|\\lfloor|\\lceil|\\\||\\lbrace|[(\[|.〈⌊⌈]))
+  | (?P<right>\\right\s*(?P<rd>\\\}|\\rangle|\\rfloor|\\rceil|\\\||\\rbrace|[)\]|.〉⌋⌉]))
+  | (?P<rl>\\(?:lfloor|lceil)(?![A-Za-z])|[⌊⌈])
+  | (?P<rr>\\(?:rfloor|rceil)(?![A-Za-z])|[⌋⌉])
   | (?P<setl>\\\{|\\lbrace(?![A-Za-z]))
   | (?P<setr>\\\}|\\rbrace(?![A-Za-z]))
   | (?P<cmd>\\[A-Za-z]+)
@@ -378,9 +386,19 @@ _LEX_RE = re.compile(
     re.VERBOSE | re.DOTALL,
 )
 
-_OPEN = {"(": "(", "[": "[", r"\{": "{", r"\lbrace": "{", r"\langle": "<", "〈": "<"}
-_CLOSE = {")": ")", "]": "]", r"\}": "}", r"\rbrace": "}", r"\rangle": ">", "〉": ">"}
-_MATCH = {"(": ")", "[": "]", "{": "}", "<": ">"}
+#: Brackets that round what stands between them, by the word for it.
+_ROUND_OPEN = {r"\lfloor": "⌊", "⌊": "⌊", r"\lceil": "⌈", "⌈": "⌈"}
+_ROUND_CLOSE = {r"\rfloor": "⌋", "⌋": "⌋", r"\rceil": "⌉", "⌉": "⌉"}
+_OPEN = {"(": "(", "[": "[", r"\{": "{", r"\lbrace": "{", r"\langle": "<", "〈": "<"} | _ROUND_OPEN
+_CLOSE = {
+    ")": ")",
+    "]": "]",
+    r"\}": "}",
+    r"\rbrace": "}",
+    r"\rangle": ">",
+    "〉": ">",
+} | _ROUND_CLOSE
+_MATCH = {"(": ")", "[": "]", "{": "}", "<": ">", "⌊": "⌋", "⌈": "⌉"}
 
 _REL_CMDS: Final = {
     r"\le": "le",
@@ -451,6 +469,10 @@ def _lexed(text: str) -> tuple[_Tok, ...]:
                 out.append(_Tok("close", _CLOSE[d], s, e))
             else:
                 out.append(_Tok("cmd", r"\right" + d, s, e))
+        elif k == "rl":
+            out.append(_Tok("open", _ROUND_OPEN[m.group()], s, e))
+        elif k == "rr":
+            out.append(_Tok("close", _ROUND_CLOSE[m.group()], s, e))
         elif k == "setl":
             out.append(_Tok("open", "{", s, e))
         elif k == "setr":
@@ -834,6 +856,10 @@ class _Mono:
     #: its condition names (``j``). The row settles what each sum runs over
     #: once its quantifiers are known (:func:`_settle_binders`).
     groups: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = ()
+    #: Letters the printed restrictions of its binders name (``p`` in
+    #: ``\\sum_{w \\in W_{p}}``): a value folded into one derived parameter
+    #: depends on them even where the binder was widened to ``W``.
+    named: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -844,9 +870,13 @@ class _Piecewise:
     kind: str
     branches: tuple[tuple[_Mono, ...], ...]
     binders: tuple[tuple[str, str], ...] = ()
+    #: As :attr:`_Mono.named`, for the binder of the extremum.
+    named: tuple[str, ...] = ()
 
 
 _IDX_ATOM = r"[A-Za-z]\w*"
+#: An index given by a map, ``i_{r}``: its name and its own index.
+_MAPPED_PIECE_RE = re.compile(r"([A-Za-z](?:\w*[A-Za-z0-9])?)_\{(.*)\}", re.DOTALL)
 _IDX_EXPR_RE = re.compile(rf"^(?:{_IDX_ATOM}(?:\s*[+-]\s*(?:\d+|{_IDX_ATOM}))?|\d+)$")
 _LETTERS_RUN_RE = re.compile(r"^[A-Za-z](?:\s+[A-Za-z]\w*)+$")
 
@@ -1008,6 +1038,9 @@ class _Reader:
                 continue
             if self.starts_factor(t):
                 juxtaposed_group = t.kind in ("open", "lb")
+                if t.kind == "num" or (len(acc) == 1 and acc[0] == _Mono(Fraction(0))):
+                    # "x = 0 or 1": nobody writes 0 x, or x 2 for 2 x
+                    raise _Refuse("a number next to a symbol without an operator")
                 rhs = self.factor()
                 if (prev_value or _is_index_value(rhs)) and not juxtaposed_group:
                     # "P_{u} t" may be the call P(t) with its brackets lost: an
@@ -1046,12 +1079,14 @@ class _Reader:
             # a group holding one bare name is that name: {c}_{a}, \left(c\right)_{a}
             only = self.toks[self.i + 1 : j]
             self.i = j + 1
-            if len(only) == 1 and only[0].kind == "name":
+            if len(only) == 1 and only[0].kind == "name" and t.val not in ("⌊", "⌈"):
                 return [_Mono(Fraction(1), (self.symbol(only[0].val),))]
             monos = inner.expr()
             if inner.i != len(inner.toks):
                 raise _Refuse("unread tokens in group")
             self.widened = self.widened or inner.widened
+            if t.val in ("⌊", "⌈"):
+                monos = [self.rounded(t.val, monos)]
             nxt = self.peek()
             if nxt is not None and nxt.kind == "op" and nxt.val in "^_":
                 raise _Refuse("script on a parenthesised expression")
@@ -1080,7 +1115,7 @@ class _Reader:
             self.i = j + 1
             return [_Mono(Fraction(1), pw=_Piecewise("abs", (tuple(monos),)))]
         if t.kind == "cmd" and t.val == r"\casesof":
-            return [_Mono(Fraction(1), (self.cases_parameter(),))]
+            return self.cases_terms()
         if t.kind == "cmd" and t.val == r"\sum":
             return self.bigsum(None)
         if t.kind == "cmd" and t.val == r"\underset":
@@ -1108,6 +1143,10 @@ class _Reader:
     def single_denominator(self, den: list[_Mono]) -> list[_Mono]:
         """A denominator that is a sum of parameter terms is itself one
         (derived) parameter: ``(T_max - T_min)`` under a fraction bar."""
+        if any(m.pw is not None for m in den):
+            if _names_a_variable(den, self.ctx):
+                raise _Refuse("division by a variable")
+            den = _data_extrema([den], self)[0]
         if len(den) <= 1:
             return den
         ctx = self.ctx
@@ -1144,14 +1183,14 @@ class _Reader:
             ctx.derived[name] = (tuple(shape), " ".join(define).lstrip("+ "))
         return [_Mono(Fraction(1), (_Sym(name, tuple(exprs)),))]
 
-    def cases_parameter(self) -> _Sym:
+    def cases_terms(self) -> list[_Mono]:
         """``\\casesof{v_1}{c_1}{v_2}{c_2}..``: a value that depends on a
         condition over the indices. When every branch value is free of
         variables (``1``, ``-1``, ``0``; ``\\gamma``, ``-\\gamma``, ``0``)
         the whole distinction is data: one derived parameter over the index
-        letters its conditions and values name. A branch that holds a variable
-        is a second constraint under another condition, which the model
-        cannot state, and is refused."""
+        letters its conditions and values name. Branches that hold variables
+        are summed, each term with a derived 0/1 parameter that is one exactly
+        where the condition of its branch holds."""
         ctx = self.ctx
         branches: list[tuple[list[_Mono], str]] = []
         while True:
@@ -1163,6 +1202,7 @@ class _Reader:
             monos = value.expr() if value.toks else []
             if value.i != len(value.toks):
                 raise _Refuse("unread tokens in a case value")
+            self.widened = self.widened or value.widened
             self.i = j + 1
             t = self.peek()
             if t is None or t.kind != "lb":
@@ -1173,53 +1213,113 @@ class _Reader:
             branches.append((monos, cond))
         if len(branches) < 2:
             raise _Refuse("case distinction with fewer than two branches")
-        letters: list[str] = []
-
-        def note(atom: str) -> None:
-            if atom in ctx.bound and not ctx.is_symbol(atom) and atom not in letters:
-                letters.append(atom)
-
-        for monos, cond in branches:
-            for m in monos:
-                if (
-                    m.sums
-                    or m.pw is not None
-                    or any(ctx.is_var(x.name) for x in (*m.syms, *m.dens))
-                ):
-                    raise _Refuse("case value holds a variable or a sum")
-                for sym in (*m.syms, *m.dens):
+        # the letters each condition tests; "otherwise" tests what the others do
+        tested = [self.case_letters(cond) for _monos, cond in branches]
+        if not any(_ELSE_RE.search(_case_text(c)) for _m, c in branches):
+            # where no condition holds the print states nothing, the row does
+            self.widened = True
+        everywhere = list(dict.fromkeys(x for letters in tested for x in letters))
+        constant = not any(
+            m.sums or m.pw is not None or any(ctx.is_var(x.name) for x in (*m.syms, *m.dens))
+            for monos, _cond in branches
+            for m in monos
+        )
+        self.counter[0] += 1
+        name = f"case_{self.row_id}_{self.counter[0]}"
+        if constant:
+            letters: dict[str, None] = {}
+            for (monos, _cond), own in zip(branches, tested, strict=True):
+                for sym in (x for m in monos for x in (*m.syms, *m.dens)):
                     if not ctx.is_symbol(sym.name):
                         raise _Refuse("case value holds an index letter")
                     for piece in sym.subs:
                         for atom in re.findall(_IDX_ATOM, piece):
-                            note(atom)
-            # The condition must be a test over the row's index letters and
-            # declared data. Prose ("if activity a is maintained") describes
-            # what a variable means; such a row is a definition in words, not
-            # a constraint, and is left alone.
-            cond = _SPACED_CASE_WORD_RE.sub(" ", cond)
-            # an undeclared plain name an index letter is compared with for
-            # equality is a fixed element of the letter's family (i = o)
-            elements: set[str] = set()
-            for em in _CASE_ELEMENT_RE.finditer(cond):
-                for letter, other in ((em.group(1), em.group(2)), (em.group(2), em.group(1))):
-                    if letter in ctx.bound and not ctx.is_symbol(letter):
-                        elements.add(other)
-            for tok in _lex(cond):
-                if tok.kind == "text":
-                    if set(re.findall(r"[A-Za-z]+", tok.val.lower())) - _CASE_WORDS:
-                        raise _Refuse("case condition in words")
-                elif tok.kind == "name":
-                    if tok.val.lower() in _CASE_WORDS:
-                        continue
-                    if ctx.is_var(tok.val):
-                        raise _Refuse("case condition tests a variable")
-                    if tok.val in ctx.bound and not ctx.is_symbol(tok.val):
-                        note(tok.val)
-                    elif not (
-                        ctx.is_symbol(tok.val) or tok.val in ctx.indices or tok.val in elements
-                    ):
-                        raise _Refuse(f"case condition names {tok.val!r}, which is not declared")
+                            if atom in ctx.bound and not ctx.is_symbol(atom):
+                                letters.setdefault(atom)
+                letters.update(dict.fromkeys(own))
+            what = f"value by index condition, {len(branches)} cases, of the row {self.row_id}"
+            return [_Mono(Fraction(1), (self.case_symbol(name, list(letters), what),))]
+        out: list[_Mono] = []
+        for k, (monos, cond) in enumerate(branches, start=1):
+            if any(m.pw is not None for m in monos):
+                raise _Refuse("case value holds an extremum")
+            what = f"1 where {' '.join(cond.split())}, else 0 (case {k} of the row {self.row_id})"
+            factor = self.case_symbol(f"{name}_is_{k}", tested[k - 1] or everywhere, what)
+            for m in monos:
+                if {letter for letter, _fam in m.sums} & set(factor.subs):
+                    raise _Refuse("a case condition names a letter its value sums over")
+                if m.coef != 0:
+                    out.append(replace(m, syms=(factor, *m.syms)))
+        return out
+
+    def case_letters(self, cond: str) -> list[str]:
+        """The index letters a case condition tests. It must be a test over
+        the row's index letters and declared data. Prose ("if activity a is
+        maintained") describes what a variable means; such a row is a
+        definition in words, not a constraint, and is left alone."""
+        ctx = self.ctx
+        letters: list[str] = []
+        cond = _case_text(cond)
+        # an undeclared plain name an index letter is compared with for
+        # equality is a fixed element of the letter's family (i = o)
+        elements: set[str] = set()
+        for em in _CASE_ELEMENT_RE.finditer(cond):
+            for letter, other in ((em.group(1), em.group(2)), (em.group(2), em.group(1))):
+                if letter in ctx.bound and not ctx.is_symbol(letter):
+                    elements.add(other)
+        member = False  # behind a membership sign the next name is a set
+        names = 0  # names in a row with nothing between them: a sentence
+        for tok in _lex(cond):
+            if tok.val == r"\cdot":
+                continue
+            word = tok.kind == "name" and tok.val.lower() not in _CASE_WORDS
+            names = names + 1 if word else 0
+            if names > 2 or (word and _GLUED_CONDITION_RE.fullmatch(tok.val)):
+                raise _Refuse("case condition in words")
+            if tok.kind == "text":
+                if set(re.findall(r"[A-Za-z]+", tok.val.lower())) - _CASE_WORDS:
+                    raise _Refuse("case condition in words")
+            elif tok.kind == "cmd" and tok.val in (r"\in", r"\notin"):
+                member = True
+            elif tok.kind == "name":
+                if tok.val.lower() in _CASE_WORDS:
+                    continue
+                if member:
+                    member = False
+                    continue
+                if ctx.is_var(tok.val):
+                    raise _Refuse("case condition tests a variable")
+                if tok.val in ctx.bound and not ctx.is_symbol(tok.val):
+                    if tok.val not in letters:
+                        letters.append(tok.val)
+                elif not (ctx.is_symbol(tok.val) or tok.val in ctx.indices or tok.val in elements):
+                    raise _Refuse(f"case condition names {tok.val!r}, which is not declared")
+        return letters
+
+    def rounded(self, bracket: str, monos: list[_Mono]) -> _Mono:
+        """``\\lfloor e \\rfloor`` and ``\\lceil e \\rceil`` with ``e`` free of
+        variables: a number the data fixes, one derived parameter over the
+        letters of ``e``. The rounding of a variable is no linear term."""
+        if _names_a_variable(monos, self.ctx):
+            raise _Refuse("rounding of a variable")
+        word = "down" if bracket == "⌊" else "up"
+        return self.data_value(f"rounded_{word}", monos, f"an expression of data rounded {word}")
+
+    def data_value(self, kind: str, monos: list[_Mono], what: str) -> _Mono:
+        """One derived parameter for a value of ``monos``, which hold no
+        variable, over the letters they leave free."""
+        letters: dict[str, None] = {}
+        for m in monos:
+            letters.update(dict.fromkeys(_free_letters(m, self.ctx)))
+            letters.update(dict.fromkeys(_named_letters(m)))
+        self.counter[0] += 1
+        name = f"{kind}_{self.row_id}_{self.counter[0]}"
+        what = f"{what}, of the row {self.row_id}"
+        return _Mono(Fraction(1), (self.case_symbol(name, list(letters), what),))
+
+    def case_symbol(self, name: str, letters: list[str], what: str) -> _Sym:
+        """The derived parameter ``name`` over the families of ``letters``."""
+        ctx = self.ctx
         shape: list[str] = []
         for letter in letters:
             fams = self.usage.get(letter)
@@ -1227,16 +1327,11 @@ class _Reader:
             if fam is None:
                 raise _Refuse(f"no family for the letter {letter!r} of a case distinction")
             shape.append(fam)
-        self.counter[0] += 1
-        name = f"case_{self.row_id}_{self.counter[0]}"
         if ctx.is_symbol(name) and name not in ctx.derived:
             if not (name in ctx.params and ctx.shape(name) == tuple(shape)):
                 raise _Refuse(f"derived name {name!r} collides with a declared symbol")
         else:
-            ctx.derived[name] = (
-                tuple(shape),
-                f"value by index condition, {len(branches)} cases, of the row {self.row_id}",
-            )
+            ctx.derived[name] = (tuple(shape), what)
         return _Sym(name, tuple(letters))
 
     def cardinality(self, toks: list[_Tok]) -> _Sym | None:
@@ -1332,10 +1427,13 @@ class _Reader:
                 raise _Refuse("extremum without a body")
             branches = [self.term()]
         pairs: list[tuple[str, str]] = []
+        named: tuple[str, ...] = ()
         if binder is not None:
+            printed, binder = _kept_binder(binder)
             pairs, widened = _binder_clauses(binder, None, self, tail=False)
             self.widened = self.widened or widened
-        pw = _Piecewise(kind, tuple(tuple(b) for b in branches), tuple(pairs))
+            named = self.restriction_letters(printed, pairs)
+        pw = _Piecewise(kind, tuple(tuple(b) for b in branches), tuple(pairs), named)
         return [_Mono(Fraction(1), pw=pw)]
 
     def braced_expr(self) -> list[_Mono]:
@@ -1399,6 +1497,7 @@ class _Reader:
             _NARROWED[0] += 1
             body = [replace(m, syms=(*factors, *m.syms)) for m in body]
         self.widened = self.widened or widened
+        named = self.restriction_letters(printed, pairs)
         where = _sum_restrictions(binder, upper, pairs, self)
         letters = [p[0] for p in pairs]
         roles = _binder_groups(binder, letters) if upper is None else ((tuple(letters), ()),)
@@ -1423,9 +1522,26 @@ class _Reader:
                     origin=(src, *m.origin),
                     where=tuple(where) + m.where,
                     groups=(*roles, *m.groups),
+                    named=(*named, *m.named),
                 )
             )
         return out
+
+    def script_at(self, i: int) -> bool:
+        """Whether the token at ``i`` starts a subscript or superscript."""
+        return i < len(self.toks) and self.toks[i].kind == "op" and self.toks[i].val in "_^"
+
+    def restriction_letters(self, printed: str, pairs: list[tuple[str, str]]) -> tuple[str, ...]:
+        """Index letters a printed binder names besides the ones it binds."""
+        ctx = self.ctx
+        own = {letter for letter, _fam in pairs}
+        return tuple(
+            dict.fromkeys(
+                x
+                for x in re.findall(r"(?<![\\\w])[A-Za-z]\w*(?![\w{])(?!\s*_\s*\{)", printed)
+                if x in ctx.bound and x not in own and not ctx.is_symbol(x) and x not in ctx.indices
+            )
+        )
 
     def symbol(self, name: str) -> _Sym:
         ctx = self.ctx
@@ -1450,6 +1566,8 @@ class _Reader:
                     raise _Refuse(f"power {sup!r} on {name!r}")
                 subs.extend(pieces)
                 continue
+            if t.kind == "open" and name.lower() in NONLINEAR_FUNCTIONS:
+                raise _Refuse(f"{name!r} is a function that is not linear")
             if t.kind == "open" and t.val == "(":
                 j = _group_end(self.toks, self.i)
                 inner = self.text[t.end : self.toks[j].start].strip()
@@ -1458,6 +1576,9 @@ class _Reader:
                     subs.extend(args)
                     self.i = j + 1
                     continue
+                if _is_one_symbol(self.toks[self.i + 1 : j]) and not self.script_at(j + 1):
+                    # F (x_{i}): a factor is not put in brackets of its own
+                    raise _Refuse(f"{name!r} is a function of {inner!r}")
                 if subs and len(subs) < len(ctx.shape(name)) and self.holds_letter(inner):
                     # x_{k} (t + a_{k}) with x declared over two families: the
                     # bracket is the missing index, never a factor
@@ -1480,6 +1601,11 @@ class _Reader:
         shape = ctx.shape(name)
         for pos, piece in enumerate(subs):
             m = re.match(_IDX_ATOM, piece)
+            at = _MAPPED_PIECE_RE.match(piece)
+            if at and ctx.is_var(at.group(1)) and re.search(r"[A-Za-z]", at.group(2)):
+                # f (v_{b}): a function of a decision, not a value read at an
+                # index; d_{1} next to a variable d is the first of the indices d
+                raise _Refuse(f"{name!r} is read at the decision {at.group(1)!r}")
             if m and pos < len(shape):
                 self.usage.setdefault(m.group(), set()).add(shape[pos])
         return _Sym(name, tuple(subs))
@@ -1540,9 +1666,13 @@ class _Reader:
     def reorder(self, name: str, subs: list[str]) -> list[str]:
         """Written subscript order -> declared shape order, when the body
         binds every letter over one family and those families are exactly the
-        declared shape in another order (``x_{a, k}`` against ``shape=K,A``)."""
+        declared shape in another order (``x_{a, k}`` against ``shape=K,A``).
+        Callers that repair declarations see the printed order: the shape is
+        what they correct."""
         shape = self.ctx.shape(name)
         if len(shape) < 2 or len(subs) != len(shape) or len(set(shape)) != len(shape):
+            return subs
+        if not self.ctx.redeclare:
             return subs
         fams: list[str] = []
         for piece in subs:
@@ -1553,7 +1683,7 @@ class _Reader:
             fams.append(fam)
         if tuple(fams) == shape or sorted(fams) != sorted(shape):
             return subs
-        if name in self.ctx.both_orders():
+        if name in self.ctx.two_orders:
             return subs  # x_{i, j} and x_{j, i} are two elements: the order says which
         return [subs[fams.index(f)] for f in shape]
 
@@ -1593,13 +1723,22 @@ _TUPLE_PIECE_RE = re.compile(
     r"^(?:\\left\s*)?[(〈\[]\s*(.*?)\s*(?:\\right\s*)?[)〉\]]$|^\\left\\langle\s*(.*?)\s*\\right\\rangle$"
 )
 _CASE_WORDS = frozenset({"if", "otherwise", "for", "and", "or", "else", "when"})
+_SUCH_THAT_RE = re.compile(r":|\||\\mid|\\vert|\\colon")
+_CASE_GAP = r"\s*(?:\\cdot\s*|\s)"
 _SPACED_CASE_WORD_RE = re.compile(
-    r"(?<![A-Za-z\\])(?:i\s+f|o\s+t\s+h\s+e\s+r\s+w\s+i\s+s\s+e)(?![A-Za-z])"
+    r"(?<![A-Za-z\\])("
+    + "|".join(_CASE_GAP.join(w) for w in ("if", "otherwise"))
+    + r")(?![A-Za-z])"
 )
+#: a sentence printed letter by letter that an earlier rule took for one name
+_GLUED_CONDITION_RE = re.compile(r"(?:if|when|otherwise)[a-z]{4,}")
+_ELSE_RE = re.compile(r"(?<![A-Za-z])(?:otherwise|else)(?![A-Za-z])", re.IGNORECASE)
 _CASE_ELEMENT_RE = re.compile(
     r"(?<![\w\\{^])([A-Za-z]\w*)\s*(?:=|\\neq?(?![A-Za-z]))\s*([A-Za-z]\w*)(?!\s*[\w_^{(]|\s*\\left)"
 )
-_RUN_MEMBER = r"(?:[A-Za-z]\w*(?:_\{[^{}]*\})?|\d+)"
+#: One index of a run: a letter, a mapped index ``i_{r}`` (its name does not end
+#: in the underscore of its own subscript), a number.
+_RUN_MEMBER = r"(?:[A-Za-z](?:\w*[A-Za-z0-9])?(?:_\{[^{}]*\})?|\d+)"
 _CALL_PIECE_RE = re.compile(
     r"^([A-Za-z]\w*(?:_\{[A-Za-z0-9_, +-]*\})?)\s*(?:\\left\s*)?\(\s*((?:[A-Za-z0-9_, +-]|\{[A-Za-z0-9_, +-]*\})*?)\s*(?:\\right\s*)?\)$"
 )
@@ -1669,6 +1808,7 @@ def _mul(a: list[_Mono], b: list[_Mono]) -> list[_Mono]:
                     x.pw or y.pw,
                     x.where + y.where,
                     x.groups + y.groups,
+                    x.named + y.named,
                 )
             )
     return out
@@ -1678,6 +1818,8 @@ def _div(a: list[_Mono], b: list[_Mono]) -> list[_Mono]:
     if len(b) != 1 or b[0].sums:
         raise _Refuse("division by a sum")
     d = b[0]
+    if d.pw is not None:
+        raise _Refuse("division by an extremum")
     if d.coef == 0:
         raise _Refuse("division by zero")
     if d.dens:
@@ -1685,17 +1827,30 @@ def _div(a: list[_Mono], b: list[_Mono]) -> list[_Mono]:
     out: list[_Mono] = []
     for x in a:
         xl = {s[0] for s in x.sums}
+        above, below = list(x.syms), list(x.dens)
         for sym in d.syms:
             for piece in sym.subs:
                 if set(re.findall(_IDX_ATOM, piece)) & xl:
                     raise _Refuse("free letter captured by a sum binder")
-        out.append(replace(x, coef=x.coef / d.coef, dens=x.dens + d.syms))
+            if sym in above:
+                above.remove(sym)  # T / T, a factor above and below the bar
+            else:
+                below.append(sym)
+        out.append(replace(x, coef=x.coef / d.coef, syms=tuple(above), dens=tuple(below)))
     return out
 
 
 # ---------------------------------------------------------------------------
 # Binders and quantifier tails
 # ---------------------------------------------------------------------------
+
+
+def _power(toks: list[_Tok]) -> int | None:
+    """The numeral a set name carries as its superscript (``R_{b}^{2}``: 2)."""
+    for a, b, *rest in zip(toks, toks[1:], toks[2:], toks[3:], strict=False):
+        if a.kind == "op" and a.val == "^" and b.kind == "lb" and rest[1].kind == "rb":
+            return int(rest[0].val) if rest[0].val.isdigit() else None
+    return None
 
 
 def _family_name(toks: list[_Tok], text: str) -> tuple[str, int] | None:
@@ -1729,7 +1884,7 @@ _NARROWING: list[bool] = [True]
 _NARROWED: list[int] = [0]
 
 
-_KEPT_BASE_RE = re.compile(r"(\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}|[A-Za-z][A-Za-z0-9]*)\s*$")
+_KEPT_BASE_RE = re.compile(r"(\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}|[A-Za-z]\w*)\s*$")
 
 
 def _kept_binder(binder: str) -> tuple[str, str]:
@@ -1792,6 +1947,9 @@ _INDICATOR_WORDS: Final = {
     r"\neq": "ne",
     r"\in": "in",
     r"\notin": "notin",
+    # S_{t - 1} and S_{t + 1}, A^{g +} and A^{g -} are different sets
+    "+": "plus",
+    "-": "less",
 }
 
 
@@ -1819,6 +1977,7 @@ def _indicators(
     fam_of = dict(pairs)
     out: list[_Sym] = []
     new: dict[str, tuple[tuple[str, ...], str]] = {}
+    new_reads: dict[str, tuple[str, ...]] = {}
     for text, own in specs:
         toks = _lex(text)
         row_letters = set(rd.outer) | set(rd.usage)
@@ -1841,6 +2000,14 @@ def _indicators(
                 if t.val in fam_of and ctx.is_symbol(t.val):
                     raise _Refuse("a restriction names a symbol and a letter alike")
                 if t.val in fam_of:
+                    letters.append(t.val)
+                elif (
+                    t.val in ctx.indices
+                    and not ctx.is_symbol(t.val)
+                    and re.fullmatch(r"[a-z]", t.val)
+                    and t.val in ctx.letter_family
+                ):
+                    # the letter i of a header that also calls a family i
                     letters.append(t.val)
                 elif (ctx.is_symbol(t.val) or t.val in ctx.indices) and (
                     t.val in rd.outer or t.val in ctx.bound or t.val in ctx.letter_family
@@ -1888,6 +2055,18 @@ def _indicators(
             # (i, j) \in A and (j, i) \in A with i and j over two families
             name += "_idx_" + "_".join(shape)
             known = new.get(name) or ctx.derived.get(name)
+        # what the restriction says, with its letters numbered
+        reads = tuple(
+            f"#{letters.index(t.val) + 1}" if t.kind == "name" and t.val in letters else t.val
+            for t in toks
+        )
+        if known is not None and {**ctx.readings, **new_reads}.get(name, reads) != reads:
+            # d_{i} = o_{j} and d_{j} = o_{i}: the same words, another set
+            name += "_at_" + "_".join(r[1:] for r in reads if r.startswith("#"))
+            known = new.get(name) or ctx.derived.get(name)
+            if known is not None and {**ctx.readings, **new_reads}.get(name, reads) != reads:
+                raise _Refuse(f"two restrictions would share the factor {name!r}")
+        new_reads[name] = reads
         if ctx.is_symbol(name) and name not in ctx.derived and name not in new:
             if not (name in ctx.params and ctx.shape(name) == tuple(shape)):
                 raise _Refuse(f"derived name {name!r} collides with a declared symbol")
@@ -1897,6 +2076,7 @@ def _indicators(
             new[name] = (tuple(shape), definition)
         out.append(_Sym(name, tuple(letters)))
     ctx.derived.update(new)
+    ctx.readings.update(new_reads)
     return out
 
 
@@ -2348,6 +2528,7 @@ def _clauses(
     widened = False
     range_open = False  # inside "i = 1, 2, ..., n": the items after the first
     pending: list[str] = []  # lone letters waiting for a following ``\in``
+    listed_to = 0  # where the last of them ends in ``src``
     # letters this binder binds by a membership; a relation between an outer
     # index and one of them restricts that letter and binds nothing
     members = set() if tail else _membership_letters(src)
@@ -2496,6 +2677,14 @@ def _clauses(
                 raise _Refuse("binder subject not understood")
             shared = list(pending)  # "h, i \in I": letters listed before the subject
             pending.clear()
+            if (
+                not tail
+                and shared
+                and set(shared) < set(tuple_letters)
+                and _SUCH_THAT_RE.fullmatch(src[listed_to : cl[0].start].strip())
+            ):
+                # "i : (i, j) \in A": the sum runs over i, the letter j is the row's
+                tuple_letters, shared, fixed = shared, [], True
             if fam is not None and fam[1] == len(rhs):
                 family: str | None = fam[0]
                 exact = True
@@ -2512,10 +2701,26 @@ def _clauses(
                     base = re.sub(r"_.*$", "", family)
                     if any(re.sub(r"_.*$", "", o) != base for o in others if o[:1].isupper()):
                         raise _Refuse("union of different families")
+                base = re.sub(r"_.*$", "", family)
+                if family not in ctx.indices and base in ctx.indices:
+                    family = base  # \tilde{A}_{c}: a restricted set of the family A
             else:
                 family = None  # an enumerated set or interval: the letter's own family
                 exact = False
+            if narrow is not None and family is not None and named is None:
+                # A_plus, declared as a family of its own, holds elements of the
+                # A the summed variable is declared over: a factor says which
+                slots = {f for x in (tuple_letters or letters) for f in rd.usage.get(x, ())}
+                if slots == {re.sub(r"_.*$", "", family)} != {family}:
+                    (family,) = slots
+                    exact = False
             restricted = family is not None and not exact
+            # (r, s) \in R_{b}^{2}: pairs of elements of R
+            power = (
+                family in ctx.indices
+                and len(tuple_letters) > 1
+                and _power(rhs) == len(tuple_letters)
+            )
             if (
                 narrow is not None
                 and named is None
@@ -2531,7 +2736,7 @@ def _clauses(
                         (src[rhs[0].start : rhs[-1].end], tuple(tuple_letters or letters))
                     )
                 for letter in tuple_letters:
-                    bind(letter, None, exact=True)
+                    bind(letter, family if power else None, exact=True)
                 for letter in letters:
                     bind(letter, family, exact=True)
                 continue
@@ -2548,7 +2753,7 @@ def _clauses(
                     bind(letter, None, exact=False)
             elif tuple_letters:
                 for letter in tuple_letters:
-                    bind(letter, None, exact=False)
+                    bind(letter, family if power else None, exact=False)
             else:
                 for letter in letters:
                     if family is not None:
@@ -2565,6 +2770,7 @@ def _clauses(
             if any(ctx.is_symbol(n) and not _homonym_letter(n, ctx) for n in names):
                 raise _Refuse("stray symbol in binder")
             pending.extend(names)
+            listed_to = cl[-1].end
             continue
         if (
             cl[0].kind == "open"
@@ -2817,7 +3023,7 @@ def _tail_start(toks: list[_Tok], ctx: RowContext) -> int:
             first = rest[0]
             starts_letter = first.kind == "name" and not ctx.is_symbol(first.val)
             if has_in or starts_letter or first.kind == "open":
-                cands.append(k)
+                cands.append(k if first.kind != "open" else _tuple_before(toks, k))
                 break
     # a bare membership glued to the algebra: "... - d_{t} t \\in T, s \\in R"
     for k, t in enumerate(toks):
@@ -2867,6 +3073,26 @@ def _tail_start(toks: list[_Tok], ctx: RowContext) -> int:
             cands.append(j + 1)
             break
     return min(cands)
+
+
+def _tuple_before(toks: list[_Tok], comma: int) -> int:
+    """Where the tail starts when ``toks[comma]`` separates two tuples: at the
+    first one if it can be no argument. ``c_{i, k, j, l} (i, j) , (k, l) \\in A``
+    is stated for the tuples ``(i, j)`` and ``(k, l)``, because the symbol has
+    the indices ``i`` and ``j`` already."""
+    j = comma - 1
+    if j < 1 or toks[j].kind != "close":
+        return comma
+    while j >= 0 and toks[j].kind != "open":
+        j -= 1
+    members = [t.val for t in toks[j + 1 : comma - 1] if t.kind == "name"]
+    i = j - 1
+    if i < 0 or toks[i].kind != "rb":
+        return comma
+    while i >= 0 and toks[i].kind != "lb":
+        i -= 1
+    script = {t.val for t in toks[i + 1 : j - 1] if t.kind == "name"}
+    return j if len(members) > 1 and set(members) <= script else comma
 
 
 def _binder_names(toks: list[_Tok]) -> set[str]:
@@ -3170,6 +3396,25 @@ def _as_written(sym: _Sym, m: _Mono, ctx: RowContext, scope: dict[str, str]) -> 
     return _Sym(name, sym.subs)
 
 
+def _factors(
+    syms: list[_Sym], m: _Mono, ctx: RowContext, scope: dict[str, str], *, of: list[_Sym]
+) -> list[_Sym]:
+    """The parameters of a product as they can be folded into one: a factor
+    written against its declaration is read as it would be alone
+    (:func:`_as_written`). Only a product that needs it is touched: one whose
+    factors (``of``: all of them) fit their declarations keeps its names."""
+    families: dict[str, str] = {}
+    for s in of:
+        shape = ctx.shape(s.name)
+        if len(shape) != len(s.subs):
+            break
+        if any(families.setdefault(e, fam) != fam for fam, e in zip(shape, s.subs, strict=True)):
+            break
+    else:
+        return syms
+    return [_as_written(s, m, ctx, scope) for s in syms]
+
+
 def _homonym_variable(sym: _Sym, m: _Mono, ctx: RowContext, scope: dict[str, str]) -> _Sym:
     """A variable written over other families than its declaration, when the
     header declares a second variable of that letter for exactly these
@@ -3219,6 +3464,10 @@ def _emit_mono(m: _Mono, ctx: RowContext, scope: dict[str, str] | None = None) -
     mag = abs(m.coef)
     dens = list(m.dens)
     body: str
+    if len(params) + len(dens) > 1:
+        both = [*params, *dens]
+        params = _factors(params, m, ctx, scope, of=both)
+        dens = _factors(dens, m, ctx, scope, of=both)
     if variables:
         var = _homonym_variable(variables[0], m, ctx, scope)
         if not params and not dens:
@@ -3384,6 +3633,59 @@ def _piecewise_bound(
     raise _Refuse("piecewise term outside a bound")
 
 
+def _compared_letters(
+    sides: list[list[_Mono]], pairs: list[tuple[str, str]], restrictions: list[str], rd: _Reader
+) -> list[tuple[str, str]]:
+    """``pairs`` with the letters a restriction compares (``i \\neq j``) and
+    the algebra leaves free. Both sides of a comparison are elements of one
+    family: the one the slots of the row declare for either letter."""
+    if not rd.ctx.redeclare:
+        return pairs
+    out = list(pairs)
+    free = {x for monos in sides for m in monos for x in _free_letters(m, rd.ctx)}
+    summed = {letter for monos in sides for m in monos for letter, _fam in m.sums}
+    for r in restrictions:
+        parts = r.split(" ")
+        if r.startswith("WHERE ") or len(parts) != 3:
+            continue
+        known = dict(out)
+        letters = (parts[0], parts[2])
+        families = {
+            fam
+            for x in letters
+            for fam in ([known[x]] if x in known else sorted(rd.usage.get(x, ())))
+        }
+        if len(families) != 1:
+            continue
+        (fam,) = families
+        out += [(x, fam) for x in letters if x not in known and x in free and x not in summed]
+    return out
+
+
+def _names_a_variable(monos: Iterable[_Mono], ctx: RowContext) -> bool:
+    return any(
+        any(ctx.is_var(s.name) for s in (*m.syms, *m.dens))
+        or (m.pw is not None and any(_names_a_variable(b, ctx) for b in m.pw.branches))
+        for m in monos
+    )
+
+
+def _data_extrema(sides: list[list[_Mono]], rd: _Reader) -> list[list[_Mono]]:
+    """Piecewise factors that hold no variable are data: the largest of some
+    parameters is a parameter. Each becomes one derived parameter over the
+    letters it leaves free; a factor with a variable stays as it is."""
+    word = {"abs": "absolute value", "max": "maximum", "min": "minimum"}
+
+    def fold(m: _Mono) -> _Mono:
+        if m.pw is None or _names_a_variable([_Mono(Fraction(1), pw=m.pw)], rd.ctx):
+            return m
+        kind = m.pw.kind
+        value = rd.data_value(kind, [_Mono(Fraction(1), pw=m.pw)], f"{word[kind]} of data")
+        return replace(m, pw=None, syms=(*m.syms, *value.syms))
+
+    return [[fold(m) for m in monos] for monos in sides]
+
+
 def _free_letters(m: _Mono, ctx: RowContext) -> list[str]:
     """Index letters a term uses without binding them (its own sums and the
     binders of a piecewise factor bind theirs)."""
@@ -3406,6 +3708,57 @@ def _free_letters(m: _Mono, ctx: RowContext) -> list[str]:
 
     visit(m, bound_here)
     return out
+
+
+def _is_one_symbol(toks: list[_Tok]) -> bool:
+    """One name with its scripts and nothing else (``x_{i + 1}``)."""
+    if not toks or toks[0].kind != "name":
+        return False
+    i = 1
+    while i < len(toks):
+        if toks[i].kind != "op" or toks[i].val not in "_^" or i + 1 >= len(toks):
+            return False
+        i = _group_end(toks, i + 1) + 1 if toks[i + 1].kind == "lb" else i + 2
+    return True
+
+
+def _named_letters(m: _Mono) -> list[str]:
+    """Letters the printed restrictions inside a term name, without those a
+    sum or an extremum around the restriction binds."""
+    out = list(m.named)
+    if m.pw is not None:
+        inner = [x for branch in m.pw.branches for y in branch for x in _named_letters(y)]
+        own = {letter for letter, _fam in m.pw.binders}
+        out += [*m.pw.named, *(x for x in inner if x not in own)]
+    summed = {letter for letter, _fam in m.sums}
+    return [x for x in dict.fromkeys(out) if x not in summed]
+
+
+def _case_text(cond: str) -> str:
+    """A case condition with ``i f`` and ``o t h e r w i s e``, printed letter
+    by letter (an earlier rule may have read products into them), as words."""
+    return _SPACED_CASE_WORD_RE.sub(lambda m: " " + re.sub(_CASE_GAP, "", m.group(1)) + " ", cond)
+
+
+def _loose_case_letters(
+    sides: list[list[_Mono]], quantified: set[str], name: str, ctx: RowContext
+) -> list[str]:
+    """Letters only the conditions of a case distinction test (derived symbols
+    called ``name...``): neither a quantifier nor another term of the row says
+    what they are. ``c_{a} = d_{a} + p_{r}`` if ``a`` belongs to ``r``, else
+    ``d_{a}``, would state both branches for one ``a``."""
+    tested: list[str] = []
+    elsewhere = set(quantified)
+    for m in (m for monos in sides for m in monos):
+        cases = [s for s in m.syms if s.name.startswith(name)]
+        if not cases:
+            elsewhere.update(_free_letters(m, ctx))
+            continue
+        summed = {letter for letter, _fam in m.sums}
+        for atom in (a for s in cases for piece in s.subs for a in re.findall(_IDX_ATOM, piece)):
+            if atom not in summed and atom not in tested:
+                tested.append(atom)
+    return [x for x in tested if x not in elsewhere]
 
 
 def _objective_scope(monos: list[_Mono], ctx: RowContext) -> tuple[list[_Mono], bool]:
@@ -4008,6 +4361,7 @@ def _canonicalize(
             for sym in (*m.syms, *m.dens):
                 if not sym.subs and sym.name in rd.shadowed:
                     raise _Refuse(f"bound letter {sym.name!r} used as a value")
+        [monos] = _data_extrema([monos], rd)
         [monos], products = _linear_products([monos], rd)
         monos, extras = _epigraph(monos, sense, row_id, rd)
         extras = products + extras
@@ -4028,7 +4382,12 @@ def _canonicalize(
     bounds.append(len(alg))
     sides = [side(bounds[k], bounds[k + 1]) for k in range(0, len(bounds), 2)]
     cmps = [c for _, c, _s in rels]
-    sides, cmps, quantified = _piecewise_bound(sides, cmps)
+    try:
+        read = _piecewise_bound(sides, cmps)
+    except _Refuse:
+        # not a bound that splits exactly: an extremum of data is still data
+        read = _piecewise_bound(_data_extrema(sides, rd), cmps)
+    sides, cmps, quantified = read
 
     pairs: list[tuple[str, str]] = []
     restrictions: list[str] = []
@@ -4042,7 +4401,9 @@ def _canonicalize(
         pairs.append((q_letter, q_fam))
     if widened and not widen:
         raise _Refuse("needs widening")
-    # every restriction must name two quantified letters
+    # every restriction must name two quantified letters; one the row leaves
+    # free is quantified by it: "i \\neq j" is stated for every such i and j
+    pairs = _compared_letters(sides, pairs, restrictions, rd)
     bound_letters = {p[0] for p in pairs}
     kept: list[str] = []
     for r in restrictions:
@@ -4080,6 +4441,8 @@ def _canonicalize(
             for sym in (*m.syms, *m.dens):
                 if not sym.subs and sym.name in rd.shadowed:
                     raise _Refuse(f"bound letter {sym.name!r} used as a value")
+    if loose := _loose_case_letters(sides, bound_letters, f"case_{row_id}_", ctx):
+        raise _Refuse(f"a case condition tests {', '.join(loose)}, which the row does not bind")
     # the letters in scope of every term: the tail's, or (no tail) the free
     # letters the implicit quantifier will bind over their one usage family
     scope = dict(pairs)

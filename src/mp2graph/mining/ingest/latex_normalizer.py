@@ -46,6 +46,7 @@ from mp2graph.core.validate import ValidationError, validate
 from mp2graph.mining.ingest import binder_print
 from mp2graph.mining.ingest.result import IngestionResult
 from mp2graph.mining.ingest.row_canon import (
+    NONLINEAR_FUNCTIONS,
     SCRIPT_LABELS,
     RowContext,
     binder_has_condition,
@@ -53,6 +54,7 @@ from mp2graph.mining.ingest.row_canon import (
     canonicalize_row,
     derived_declaration,
     fixed_element,
+    written_in_two_orders,
 )
 from mp2graph.mining.provenance import ProvenanceMap, Rewrite, SourceSpan
 from mp2graph.mining.versions import REWRITE_RULES_VERSION
@@ -207,6 +209,7 @@ def _underset_accent_repl(m: re.Match[str]) -> str:
 
 def _accent_ident_repl(m: re.Match[str]) -> str:
     inner = m.group(2) if m.group(2) is not None else m.group(3)
+    inner = re.sub(r"\\(?:text|textrm|mathrm)\{\s*([A-Za-z])\s*\}", r"\1", inner)
     return _pad(m, _plain_name(inner) + "_" + m.group(1))
 
 
@@ -231,7 +234,9 @@ def _sum_merge_repl(m: re.Match[str]) -> str:
 
 #: An accent's operand: a ``\mathit`` name or a (possibly MathML-spaced)
 #: letter run — never a compound expression, which stays untouched.
-_ACCENT_INNER = r"(?:\\mathit\{[^{}]*\}|[A-Za-z](?:\s?[A-Za-z0-9])*)"
+_ACCENT_INNER = (
+    r"(?:\\mathit\{[^{}]*\}|\\(?:text|textrm|mathrm)\{\s*[A-Za-z]\s*\}|[A-Za-z](?:\s?[A-Za-z0-9])*)"
+)
 
 
 #: Unicode Greek codepoint -> canonical spelled-out name (final sigma folds
@@ -333,6 +338,8 @@ class DocContext:
     #: definition)). One dict per normalization run, shared by every context
     #: of that run, so the declarations can be appended to the header.
     derived: dict[str, tuple[tuple[str, ...], str]] = field(default_factory=dict, compare=False)
+    #: What the restriction behind every derived 0/1 factor says.
+    readings: dict[str, tuple[str, ...]] = field(default_factory=dict, compare=False)
     #: letter -> the single family the body binds it over (exact binders).
     letter_family: dict[str, str] = field(default_factory=dict, compare=False)
     #: Letters the header states or a binder of the body binds. ``bound`` holds
@@ -345,8 +352,8 @@ class DocContext:
     domains: dict[str, str] = field(default_factory=dict, compare=False)
     #: ``%@ run`` names: runs of letters the source defines as one symbol.
     runs: frozenset[str] = frozenset()
-    #: The rows themselves, for what only all of them together show.
-    body: str = field(default="", repr=False, compare=False)
+    #: Symbols the rows print with the same index letters in two orders.
+    two_orders: frozenset[str] = frozenset()
 
     @classmethod
     def build(
@@ -356,6 +363,8 @@ class DocContext:
         derived: dict[str, tuple[tuple[str, ...], str]] | None = None,
         *,
         redeclare: bool = True,
+        two_orders: frozenset[str] = frozenset(),
+        readings: dict[str, tuple[str, ...]] | None = None,
     ) -> DocContext:
         header = _header_facts(tuple(ln for ln in text.splitlines() if "%@" in ln))
         # Index letters the header states (``%@ letter i over=I``) are bound in
@@ -380,12 +389,13 @@ class DocContext:
             shapes=dict(header.shapes),
             has_header=bool(header.declared),
             derived=derived if derived is not None else {},
+            readings=readings if readings is not None else {},
             letter_family=letter_family,
             index_letters=frozenset(stated),
             redeclare=redeclare,
             domains=header.domains,
             runs=header.runs,
-            body=body,
+            two_orders=two_orders,
         )
 
     def row_context(self) -> RowContext:
@@ -398,9 +408,10 @@ class DocContext:
             bound=self.bound,
             letter_family=self.letter_family,
             derived=self.derived,
+            readings=self.readings,
             redeclare=self.redeclare,
             domains=self.domains,
-            body=self.body,
+            two_orders=self.two_orders,
         )
 
 
@@ -520,7 +531,10 @@ def binder_letters(body: str) -> set[str]:
 def _binder_letters(body: str) -> frozenset[str]:
     bound: set[str] = set()
     for bm in _BOUND_IN_RE.finditer(body):
-        bound.update(_plain_name(t) for t in _split_top_commas(bm.group(1)))
+        listed = _split_top_commas(bm.group(1))
+        if _OPERAND_BEFORE_RE.search(body, max(0, bm.start() - 24), bm.start()):
+            listed = listed[1:]  # i \in I , j \in J: the set I ends the first clause
+        bound.update(_plain_name(t) for t in listed)
     for bm in _BOUND_TUPLE_RE.finditer(body):
         inner = bm.group(1) if bm.group(1) is not None else bm.group(2)
         names = [_plain_name(t) for t in _split_top_commas(inner) if re.fullmatch(_TOK, t.strip())]
@@ -558,6 +572,11 @@ _LETTER_DECL_RE = re.compile(r"^\s*%@\s*letter\s+([A-Za-z_]\w*)\s+over=([A-Za-z_
 _RUN_DECL_RE = re.compile(r"^\s*%@\s*run\s+([A-Za-z_]\w*)")
 _TOK = r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
 _BOUND_IN_RE = re.compile(r"(" + _TOK + r"(?:\s*,\s*" + _TOK + r")*)\s*\\in(?![A-Za-z])")
+#: What stands in front of the last operand of a clause.
+_OPERAND_BEFORE_RE = re.compile(
+    r"(?:\\(?:in|notin|ni|subseteq|subset|cup|cap|setminus|backslash|neq?|leq?|geq?|lt|gt)"
+    r"(?![A-Za-z])|[=<>/+-])\s*$"
+)
 _BOUND_TUPLE_RE = re.compile(
     r"\\left\(\s*([^()]*?)\s*\\right\)\s*\\in(?![A-Za-z])|\(\s*([^()]*?)\s*\)\s*\\in(?![A-Za-z])"
 )
@@ -716,20 +735,24 @@ def _row_algebra_span(text: str, pos: int) -> tuple[int, int]:
     return start, end
 
 
+_SCRIPT_NEXT_RE = re.compile(r"\s*[_^]")
+_CALLED_RE = re.compile(r"(\\[A-Za-z]+|[A-Za-z0-9}])\s*$")
+
+
+def _called(before: str) -> bool:
+    """Whether a bracket behind ``before`` is the argument of a symbol."""
+    m = _CALLED_RE.search(before)
+    return m is not None and not m.group(1).startswith("\\")
+
+
 def _paren_symbol_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
     prefix = m.string[: m.start()]
     if prefix.count("{") != prefix.count("}"):
         return m.group(0)  # inside a script, (u) is a function argument, not a symbol
-    inner = _plain_name(m.group(1))
-    if (
-        re.search(r"[A-Za-z0-9}]\s*$", prefix)
-        and inner in ctx.bound
-        and inner not in ctx.params
-        and inner not in ctx.variables
-    ):
-        return m.group(0)  # x (t): a call with a bound index letter, not a product
+    if _called(prefix) and not _SCRIPT_NEXT_RE.match(m.string, m.end()):
+        return m.group(0)  # F (x): a function of x; a factor needs no brackets
     return m.group(1)
 
 
@@ -751,9 +774,12 @@ def _text_symbol_repl(m: re.Match[str], ctx: DocContext) -> str:
     ident = m.group(1)
     after = m.string[m.end() : m.end() + 6]
     before = m.string[max(0, m.start() - 12) : m.start()]
+    row = m.string[m.string.rfind("\n", 0, m.start()) + 1 : m.start()]
+    in_script = row.count("{") > row.count("}")  # text_ident_script reads those
     if (
         ident in ctx.declared
-        or re.match(r"\s*(?:\\in|_\{|\^\{)", after)
+        or (len(ident) == 1 and ident in ctx.bound and not in_script)
+        or re.match(r"\s*(?:\\in|\\neq?(?![A-Za-z])|_\{|\^\{)", after)
         or re.search(r"\\in\s*$", before)
     ):
         return _pad(m, ident)
@@ -784,6 +810,8 @@ def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
                 continue
             if letter in bound or letter in ctx.params or letter in ctx.variables:
                 continue
+            if letter in SCRIPT_LABELS and letter not in ctx.index_letters:
+                continue  # h_{p, min}: the smallest h, no index
             if k >= len(shape):
                 return None
             if families.setdefault(letter, shape[k]) != shape[k]:
@@ -844,6 +872,16 @@ def _lone_binder_repl(m: re.Match[str], ctx: DocContext) -> str:
     return m.group(1) + ", ".join(rf"{x} \in \mathcal{{{families[x]}}}" for x in letters) + "}"
 
 
+#: What ends a product: a sign, a relation, a comma, a tail, a closing brace.
+_PRODUCT_END_RE = re.compile(
+    r"\s*(?:$|[-+=<>,;:.}&\n]|\\[,;:!]|\\\\"
+    r"|\\(?:leq?|geq?|neq?|leqslant|geqslant|lt|gt|qquad|quad|forall|tag|right|end)(?![A-Za-z]))"
+)
+
+
+_ONE_SYMBOL_RE = re.compile(r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)(?:\s*[_^]" + _SCRIPT_GRP + r")*")
+
+
 def _distribute_repl(m: re.Match[str], ctx: DocContext) -> str:
     """``M \\left(1 - x_{i}\\right)`` with M a declared parameter is exactly
     ``M - M \\cdot x_{i}``: the coefficient distributes over the sum."""
@@ -857,7 +895,7 @@ def _distribute_repl(m: re.Match[str], ctx: DocContext) -> str:
         return m.group(0)
     coef = m.group(1)
     cname = _plain_name(re.split(r"_\{", coef, maxsplit=1)[0])
-    if cname not in ctx.params:
+    if cname not in ctx.params or cname.lower() in NONLINEAR_FUNCTIONS:
         return m.group(0)
     before = m.string[start : m.start()].rstrip()
     last = re.search(r"(\\[A-Za-z]+|[A-Za-z0-9}])$", before)
@@ -868,7 +906,12 @@ def _distribute_repl(m: re.Match[str], ctx: DocContext) -> str:
         # whole product; distributing here would leave it on the first term
         # only (issue lp2graph#67). The structural row rule handles these exactly.
         return m.group(0)
+    if _PRODUCT_END_RE.match(m.string, m.end()) is None:
+        # a (d - t) x: the factor behind the bracket belongs to every term too
+        return m.group(0)
     inner = m.group(2).strip()
+    if _ONE_SYMBOL_RE.fullmatch(inner):
+        return m.group(0)  # E (f), F (x_{i}): a function; a factor needs no brackets
     # split the parenthesised sum at top-level +/- keeping signs
     pieces: list[tuple[str, str]] = []
     sign = "+"
@@ -940,6 +983,9 @@ def _row_binder_letters(row: str) -> set[str]:
     return binder_letters(row) | {_plain_name(b) for b in _ROW_BINDER_RE.findall(row)}
 
 
+_MAPPED_INDEX_RE = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]\w*_\{([^{}]*)\}")
+
+
 def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
     """Index letters the row leaves free, each with the family it is bound
     over, in order of first use.
@@ -979,12 +1025,28 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
             seen = slots.setdefault(letter, [])
             if shape[k] not in seen:
                 seen.append(shape[k])
+    # a letter inside an index map, i_{k} ("the train at position k"): its slot
+    # says what i ranges over, the header what k does
+    nested = {
+        x
+        for sm in _SYMBOL_SUB_RE.finditer(algebra)
+        for mm in _MAPPED_INDEX_RE.finditer(sm.group(2))
+        for piece in _split_top_commas(mm.group(1))
+        # one letter per place; "a d d" is the word add
+        for x in re.findall(r"^\s*([A-Za-z]\w*)(?:\s*[+-]\s*\d+)?\s*$", piece)
+        if x in ctx.index_letters
+        and x in ctx.letter_family
+        and x not in bound
+        and x not in slots
+        and x not in ctx.params | ctx.variables
+    }
     out: dict[str, str] = {}
     for letter, families in slots.items():
         if len(families) == 1:
             out[letter] = families[0]
         elif ctx.letter_family.get(letter) in families:
             out[letter] = ctx.letter_family[letter]
+    out.update((x, ctx.letter_family[x]) for x in sorted(nested))
     # The canonical model keeps no indices on a coefficient: c_{k} \cdot x_{w, i}
     # is read through the one index of the row that ranges over the family of
     # k. A second index over that family would make the coefficient ambiguous
@@ -1175,13 +1237,47 @@ def _row_widened_repl(m: re.Match[str], ctx: DocContext) -> str:
 _CASES_RE = re.compile(
     r"(?:\\left\s*\\\{\s*(?:\\right\s*\.)?\s*\\begin\{(?:matrix|array)\}(?:\{[^{}]*\})?(?P<a>.*?)"
     r"\\end\{(?:matrix|array)\}(?:\s*\\right\s*\.?)?"
-    r"|\\begin\{cases\}(?P<b>.*?)\\end\{cases\})",
+    r"|\\begin\{cases\}(?P<b>.*?)\\end\{cases\}"
+    # the conditions set as a block of their own beside the values
+    r"(?:\s*\\begin\{matrix\}(?P<c>(?:(?!\\begin\{).)*?)\\end\{matrix\})?)",
     re.DOTALL,
 )
 _CASE_SPLIT_RE = re.compile(
     r"\s*,?\s*&+\s*|\s*,\s*(?=\\text\{\s*(?:if|for|otherwise|else)|(?:if|for|otherwise)\b|\\forall)"
     r"|\s+(?=\\text\{\s*(?:if|otherwise|else)\b|(?:if|i\s+f|otherwise|o\s+t\s+h\s+e\s+r\s+w\s+i\s+s\s+e)\b)"
 )
+
+
+_CASE_RELATION_RE = re.compile(r"[=<>]|\\(?:in|notin|neq?|leq?|geq?|leqslant|geqslant)(?![A-Za-z])")
+#: The left side of the relation a case condition starts with: ``i``, ``t^{'}``.
+_CASE_SUBJECT_RE = re.compile(
+    r"(?:^|(?<=[\s,}]))(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)(?:\s*[_^]\s*\{[^{}]*\})*\s*$"
+)
+
+
+def _split_case(branch: str) -> tuple[str, str] | None:
+    """``(value, condition)`` of one line of a case distinction. A value holds
+    no relation, so without a separator the condition starts at the left side
+    of the first relation (``x_{i} - x_{i - 1} i \\geq 2``)."""
+    parts = _CASE_SPLIT_RE.split(branch, maxsplit=1)
+    if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        depth = 0
+        relation = None
+        for tok in re.finditer(r"[{}]|" + _CASE_RELATION_RE.pattern, branch):
+            if tok.group() in "{}":
+                depth += 1 if tok.group() == "{" else -1
+            elif depth == 0:
+                relation = tok
+                break
+        subject = _CASE_SUBJECT_RE.search(branch, 0, relation.start()) if relation else None
+        if subject is None:
+            return None
+        parts = [branch[: subject.start()], branch[subject.start() :]]
+    value = parts[0].strip().rstrip(",").strip()
+    cond = parts[1].replace("&", " ").strip()
+    if not value or value.count("{") != value.count("}") or cond.count("{") != cond.count("}"):
+        return None
+    return value, cond
 
 
 def _cases_repl(m: re.Match[str]) -> str:
@@ -1192,16 +1288,16 @@ def _cases_repl(m: re.Match[str]) -> str:
     branches = [b.strip() for b in re.split(r"\\\\", body) if b.strip()]
     if len(branches) < 2:
         return m.group(0)
+    conditions = [c.strip() for c in re.split(r"\\\\", m.group("c") or "") if c.strip()]
+    if conditions and len(conditions) != len(branches):
+        return m.group(0)
     out: list[str] = []
-    for branch in branches:
+    for k, branch in enumerate(branches):
         branch = re.sub(r"^&+\s*", "", branch)
-        parts = _CASE_SPLIT_RE.split(branch, maxsplit=1)
-        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        parts = (branch, conditions[k]) if conditions else _split_case(branch)
+        if parts is None or any(p.count("{") != p.count("}") for p in parts):
             return m.group(0)
-        value, cond = parts[0].strip(), parts[1].replace("&", " ").strip()
-        if value.count("{") != value.count("}") or cond.count("{") != cond.count("}"):
-            return m.group(0)
-        out.append("{" + value + "}{" + cond + "}")
+        out.append("{" + parts[0] + "}{" + parts[1] + "}")
     return "\\casesof" + "".join(out)
 
 
@@ -1213,6 +1309,11 @@ _CALL_ARGS_RE = re.compile(
 )
 
 
+_MEMBER_BEFORE_RE = re.compile(r"\\in\s*$")
+_MEMBER_AFTER_RE = re.compile(r"\s*\\in(?![A-Za-z])")
+_TUPLES_IN_AFTER_RE = re.compile(r"(?:\s*,\s*\\left\([^()]*\\right\))+\s*\\in(?![A-Za-z])")
+
+
 def _call_args_repl(m: re.Match[str], ctx: DocContext) -> str:
     """``x_{f} \\left(i , j\\right)`` with x declared and i, j bound letters is
     the indexed symbol ``x_{f, i, j}`` written in function notation."""
@@ -1221,6 +1322,11 @@ def _call_args_repl(m: re.Match[str], ctx: DocContext) -> str:
     name = _plain_name(m.group(1))
     if name not in ctx.params and name not in ctx.variables:
         return m.group(0)
+    before = m.string[max(0, m.start() - 16) : m.start()]
+    if _MEMBER_BEFORE_RE.search(before) and _MEMBER_AFTER_RE.match(m.string, m.end()):
+        return m.group(0)  # r \in R (i, j) \in A: two memberships, R is no call
+    if _TUPLES_IN_AFTER_RE.match(m.string, m.end()):
+        return m.group(0)  # c_{i} (i, j) , (k, l) \in A: the row is stated for the tuples
     args = [a.strip() for a in _split_top_commas(m.group(4))]
     if not args:
         return m.group(0)
@@ -1237,9 +1343,11 @@ def _call_args_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 
 _RESTRICTED_SET_RE = re.compile(
-    r"(\\in\s*)((?:\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}|[A-Za-z][A-Za-z0-9]*))"
+    # P_tilde and K_bar are names, S_i is the set S of i
+    r"(\\in\s*)((?:\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}"
+    r"|[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]{2,}(?![A-Za-z0-9]))*))"
     r"("
-    r"(?:\s*[_^](?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[A-Za-z0-9]))+"  # S_{i}, S^{+}
+    r"(?:\s*[_^](?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[A-Za-z0-9](?![A-Za-z0-9])))+"  # S_{i}, S^{+}
     # H \left(e\right): the set H of e; not "r \in R (i, j) \in A", two memberships
     r"|\s*\\left\((?:(?!\\right\)).)*\\right\)(?!\s*\\in(?![A-Za-z]))"
     r"|\s*(?:\\backslash|\\setminus|\\cap)\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,;:\n&{}])*?"
@@ -1337,6 +1445,60 @@ def _summand_after(text: str, pos: int, lo: int, hi: int) -> tuple[str, str] | N
     return binder, "".join(summand.split())
 
 
+#: Operators whose value, over data, becomes one derived parameter.
+_VALUE_RE = re.compile(
+    r"\\(?:lfloor|lceil)(?![A-Za-z])|[⌊⌈]|(?<![A-Za-z])(?:max|min)(?![A-Za-z]|\s*\\quad)"
+)
+_EXTREMUM_RE = re.compile(r"\}\s*\{\s*\\?(?:max|min)\s*\}")
+_EXTREMUM_SUB_RE = re.compile(r"\\(?:max|min)_\{")
+
+
+def _in_extremum_binder(text: str, lo: int, pos: int, hi: int) -> bool:
+    """Whether ``pos`` stands in the binder of ``\\underset{..}{max}`` or
+    ``\\max_{..}``."""
+    depth, i = 0, pos
+    while i > lo:  # the brace that opens the group pos stands in
+        i -= 1
+        if text[i] == "}":
+            depth += 1
+        elif text[i] == "{":
+            if depth == 0:
+                break
+            depth -= 1
+    else:
+        return False
+    if _EXTREMUM_SUB_RE.match(text, i - 5):
+        return True
+    if not text.endswith("\\underset", lo, i):
+        return False
+    depth, j = 0, i
+    while j < hi:
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        if depth == 0:
+            break
+        j += 1
+    return _EXTREMUM_RE.match(text, j) is not None
+
+
+def _in_case_condition(text: str, lo: int, pos: int) -> bool:
+    """Whether ``pos`` stands in a condition group of the case distinction
+    before it on its row (``\\casesof{value}{condition}{value}{condition}``)."""
+    start = text.rfind("\\casesof", lo, pos)
+    if start < 0:
+        return False
+    depth = 0
+    group = 0
+    for ch in text[start + len("\\casesof") : pos]:
+        if ch == "{":
+            depth += 1
+            group += depth == 1
+        elif ch == "}":
+            depth -= 1
+        elif depth == 0:
+            return False  # behind the last group
+    return depth > 0 and group % 2 == 0
+
+
 def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
@@ -1347,6 +1509,8 @@ def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
     lo = m.string.rfind("\n", 0, m.start()) + 1
     hi = m.string.find("\n", m.end())
     hi = hi if hi >= 0 else len(m.string)
+    if _in_case_condition(m.string, lo, m.start()):
+        return m.group(0)  # which case holds depends on the set as it is printed
     mine = _summand_after(m.string, m.start(), lo, hi)
     if mine is not None:
         for o in _RESTRICTED_SET_RE.finditer(m.string, lo, hi):
@@ -1357,9 +1521,18 @@ def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
             if _summand_after(m.string, o.start(), lo, hi) == mine:
                 return m.group(0)
     such_that = mine is not None and re.search(r":|\\mid|\\vert|\|", mine[0])
-    if mine is not None and not such_that and _names_variable(mine[1], ctx):
+    in_binder = mine is not None or _in_extremum_binder(m.string, lo, m.start(), hi)
+    if (
+        in_binder
+        and not such_that
+        and (
+            (mine is not None and _names_variable(mine[1], ctx))
+            or _VALUE_RE.search(m.string, lo, hi)
+        )
+    ):
         # A sum over variables: widened, it would sum over variables the
-        # paper's sum leaves out. The printed set rides along in a marker; the
+        # paper's sum leaves out; a rounded sum of data would forget what it
+        # depends on. The printed set rides along in a marker; the
         # structural reader keeps it as a 0/1 factor where it can (ADR-0018
         # point 22), and the marker is dropped after the last rule, so a row
         # the reader cannot narrow reads exactly as before.
@@ -1585,6 +1758,18 @@ def _indexed_letter_repl(m: re.Match[str], ctx: DocContext) -> str:
     return m.group(1) + binder_print.with_indexed_letters(m.group(2), symbols) + m.group(3)
 
 
+def _tail_group_repl(m: re.Match[str], ctx: DocContext) -> str:
+    if not ctx.has_header:
+        return m.group(0)
+    return m.group(1) + binder_print.tail_group_repl(m.group(2)) + m.group(3)
+
+
+def _power_tuple_repl(m: re.Match[str], ctx: DocContext) -> str:
+    if not ctx.has_header:
+        return m.group(0)
+    return binder_print.power_tuple_repl(m, ctx.families & set(ctx.letter_family.values()))
+
+
 def _in_script(m: re.Match[str]) -> bool:
     """Whether a match stands inside a TeX group of its row (a binder)."""
     row = m.string[m.string.rfind("\n", 0, m.start()) + 1 : m.start()]
@@ -1627,6 +1812,24 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
     # --- how papers print binders and tails (binder_print, ADR-0018 point 27):
     # the same clauses in the spelling the reader knows. These run on the
     # print itself, before any rule looks at a binder -----------------------
+    _rule(
+        "spaced_dots",
+        binder_print.SPACED_DOTS_RE.pattern,
+        r"\ldots ",
+        "three dots typed one by one to \\ldots",
+    ),
+    _rule(
+        "bare_range",
+        binder_print.BARE_RANGE_RE.pattern,
+        lambda m: f"{m.group(1)} , {m.group(2)} , ",
+        "range without commas (i = 1 \\ldots n) to i = 1, \\ldots, n",
+    ),
+    _rule(
+        "letter_set",
+        binder_print.LETTER_SET_RE.pattern,
+        binder_print.letter_set_repl,
+        "letters written as a set ({i, j} \\subseteq J) to a membership of each",
+    ),
     _rule(
         "forall_words",
         binder_print.FORALL_WORDS_RE.pattern,
@@ -1851,6 +2054,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         binder_print.nested_tuple_repl,
         "pair of pairs in a membership to one tuple (((i, j), (h, k)) \\in A)",
     ),
+    _ctx_rule(
+        "power_tuple",
+        binder_print.POWER_TUPLE_RE,
+        _power_tuple_repl,
+        "tuple over a power of a set to its members over the set ((r, s) \\in R^{2})",
+    ),
     _rule(
         "tuple_semicolon",
         binder_print.TUPLE_SEMICOLON_RE.pattern,
@@ -1915,6 +2124,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         "\\mathbf{\\mathcal{E}} / \\in \\mathbf{I} is the set itself",
     ),
     _ctx_rule(
+        "tail_group",
+        _ANY_ROW_RE,
+        _tail_group_repl,
+        "index ranges in parentheses behind the relation are the row's quantifier",
+    ),
+    _ctx_rule(
         "text_ident_symbol",
         _TEXT_SYMBOL_RE,
         _text_symbol_repl,
@@ -1970,6 +2185,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         _BARE_SUP_RE,
         _bare_sup_repl,
         "unbraced single-character superscript to the braced form (x^k -> x^{k})",
+    ),
+    _rule(
+        "signed_letter",
+        binder_print.SIGNED_LETTER_RE.pattern,
+        binder_print.signed_letter_repl,
+        "index letter with a sign in a script to a plain letter (x_{r^{+}} -> x_{r_plus})",
     ),
     _ctx_rule(
         "superscript_index",
@@ -2102,6 +2323,10 @@ def _body_span(text: str) -> tuple[int, int]:
 # ---------------------------------------------------------------------------
 
 
+#: The first rule that reads whole rows and may put indices in declared order.
+_FIRST_STRUCTURAL_RULE = "distribute_param"
+
+
 def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[str, ProvenanceMap]:
     """Apply the rewrite-rule table in order, recording provenance.
 
@@ -2127,9 +2352,15 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
     cur = body
     offset_map = list(range(len(body) + 1))
     derived: dict[str, tuple[tuple[str, ...], str]] = {}
+    readings: dict[str, tuple[str, ...]] = {}
     built: tuple[str, DocContext] | None = None  # the last context and its body
+    two_orders: frozenset[str] | None = None
 
     for rule in REWRITE_RULES:
+        if two_orders is None and rule.rule_id == _FIRST_STRUCTURAL_RULE:
+            # asked of the rows as printed: once a structural rule has put some
+            # of them in the declared order, every symbol would look like two
+            two_orders = written_in_two_orders(cur)
         new_chars: list[str] = []
         new_offsets: list[int] = []
         pos = 0
@@ -2142,7 +2373,15 @@ def normalize_latex(text: str, *, source: str, redeclare: bool = True) -> tuple[
                 # is built when a rule first matches a body, and kept while the
                 # body stays the same.
                 if built is None or built[0] != cur:
-                    built = (cur, DocContext.build(text, cur, derived, redeclare=redeclare))
+                    ctx = DocContext.build(
+                        text,
+                        cur,
+                        derived,
+                        redeclare=redeclare,
+                        two_orders=two_orders or frozenset(),
+                        readings=readings,
+                    )
+                    built = (cur, ctx)
                 after = rule.ctx_replacement(m, built[1])
             elif callable(rule.replacement):
                 after = rule.replacement(m)

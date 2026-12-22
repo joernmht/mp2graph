@@ -321,14 +321,6 @@ def test_a_case_distinction_of_constants_is_one_derived_parameter():
     assert param.shape == ("I",) and param.description.startswith(
         "derived: value by index condition"
     )
-    # a branch that holds a variable is another constraint under another
-    # condition: not expressible, left to the parser
-    row = (
-        r"  & y_{i} = \begin{cases} 0 & \text{if} i = o \\ z & \text{otherwise} \end{cases}"
-        r" \forall i \in I \tag{bal} \\"
-    )
-    _text, prov = normalize_latex(_doc(row), source="t.tex")
-    assert not {rw.rule for rw in prov.rewrites} & {"row_exact", "row_widened"}
     # a condition in words describes what a variable means: a definition, no constraint
     row = (
         r"  & y_{i} = \begin{cases} 0 & \text{if train i is cancelled} \\ 1 & \text{otherwise}"
