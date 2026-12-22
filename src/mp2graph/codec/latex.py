@@ -744,6 +744,12 @@ def _parse_term_sum(body: str, role: str, sym: _SymTab, env: dict[str, str]) -> 
             return []
         return []
     pieces = _split_signed(body)
+    for _sign, text in pieces[:-1]:
+        # "x \leq a , - x \leq b" is two relations, not one with the term a - x
+        if text.endswith((",", ";")):
+            raise ValueError(
+                f"{role}: a {text[-1]!r} between two terms of {body!r}; two relations need two rows"
+            )
     terms = []
     for sign, text in pieces:
         t = _parse_term(text, sign, role, sym, env)

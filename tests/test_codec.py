@@ -10,6 +10,7 @@ from mp2graph.codec import (
     from_canonical_latex,
     to_canonical_latex,
 )
+from mp2graph.core.validate import ValidationError, validate
 
 
 def test_roundtrip_normal_form(formulation_files):
@@ -63,3 +64,29 @@ def test_parse_reconstructs_symbols():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+def _with_row(row: str) -> str:
+    """The big-M example with one more row behind its objective."""
+    tex = to_canonical_latex(load("formulations/constraints/mip_2_1_big_m.json"))
+    end = "\\tag{total\\_time} \\\\\n"
+    assert end in tex
+    return tex.replace(end, end + rf"  & {row} \tag{{extra}} \\" + "\n")
+
+
+def test_a_comma_between_two_terms_is_refused():
+    """``x <= a , - x <= b`` is two relations, not one with the term ``a - x``."""
+    tail = r"\qquad \forall i \in \mathcal{I}"
+    from_canonical_latex(_with_row(rf"t_{{i}} \le M - h {tail}"))
+    with pytest.raises(ValueError, match="two relations need two rows"):
+        from_canonical_latex(_with_row(rf"t_{{i}} \le M , - t_{{i}} \le - h {tail}"))
+
+
+def test_an_index_that_is_a_decision_is_refused():
+    """``h_{t_{i}}`` with the variable ``t``: which value is read is decided by the model."""
+    tex = to_canonical_latex(load("formulations/constraints/mip_2_1_big_m.json"))
+    tex = tex.replace("%@ param h shape=- kind=scalar", "%@ param h shape=I kind=vector")
+    tex = tex.replace(r"\ge h \qquad", r"\ge h_{t_{i}} \qquad")
+    with pytest.raises(ValidationError) as caught:
+        validate(from_canonical_latex(tex))
+    assert any("must not depend on a decision" in e for e in caught.value.errors)

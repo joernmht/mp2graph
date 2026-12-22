@@ -15,7 +15,8 @@ Semantic errors are aggregated and raised as a single
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
     from mp2graph.core.model import (
@@ -24,6 +25,10 @@ if TYPE_CHECKING:
         Objective,
         Term,
     )
+
+
+#: A mapped index with a letter of its own (``y_{i}``); ``d_{1}`` is a name.
+_MAPPED_INDEX_RE: Final = re.compile(r"([A-Za-z]\w*)_\{[^{}]*[A-Za-z]")
 
 
 class ValidationError(Exception):
@@ -244,6 +249,15 @@ def _validate_term(
             f"{where}: term ref {term.ref!r} has shape {shape!r} but bindings "
             f"cover {sorted(binding_indices)!r}"
         )
+
+    # x_{y_{i}} with a variable y: which x is meant is itself a decision.
+    for b in term.bindings:
+        m = _MAPPED_INDEX_RE.match(b.expr)
+        if m and m.group(1) in variable_names and m.group(1) not in quantifier_scope:
+            errors.append(
+                f"{where}: term ref {term.ref!r} is indexed by the variable "
+                f"{m.group(1)!r}; an index must not depend on a decision"
+            )
 
     # Coefficient: if string, must be a parameter name.
     if isinstance(term.coefficient, str) and term.coefficient not in parameter_names:

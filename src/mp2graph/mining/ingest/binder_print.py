@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
+from itertools import combinations
 from typing import Final
 
 __all__ = [
@@ -90,22 +91,31 @@ BARE_RANGE_RE: Final = re.compile(
 
 # --- letters written as a set ------------------------------------------------
 
+_SCRIPTS = r"(?:\s*[_^]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[A-Za-z0-9']))*"
+_WRAPPED = r"(?:\\(?:mathcal|mathbb|mathbf|mathit|mathrm|mathscr|text)\s*\{[^{}]*\}|\\?[A-Za-z]\w*)"
+_ONE_NAME = rf"{_WRAPPED}{_SCRIPTS}"
+
 _BRACE_L = r"(?:\\left\s*)?\\\{"
 _BRACE_R = r"(?:\\right\s*)?\\\}"
 #: ``\{i , j\} \subseteq J`` and ``\{i , j\} \in Q``: letters between braces.
 LETTER_SET_RE: Final = re.compile(
     rf"{_BRACE_L}\s*({_MEMBER}(?:\s*,\s*{_MEMBER})+)\s*{_BRACE_R}\s*"
     r"(\\subseteq|\\subset|\\in)(?![A-Za-z])"
+    # the set, if it is one name that ends the clause
+    rf"(\s*{_ONE_NAME}(?=\s*(?:[,;.:|)}}&]|\\(?:\\|\}}|right|tag|q?quad|forall|end)|$)))?"
 )
 
 
 def letter_set_repl(m: re.Match[str]) -> str:
-    r"""A set of letters inside a family is a letter each: ``i , j \in J``. A
-    set of letters that is itself an element (``\{i , j\} \in Q``) is the pair
-    ``\left(i , j\right)``."""
+    r"""A set of letters inside a family is a letter each, and the letters name
+    different elements: ``i , j \in J , i \neq j``. A set of letters that is
+    itself an element (``\{i , j\} \in Q``) is the pair ``\left(i , j\right)``."""
+    family = m.group(3) or ""
     if m.group(2) == r"\in":
-        return rf"\left({m.group(1)}\right) \in"
-    return rf"{m.group(1)} \in"
+        return rf"\left({m.group(1)}\right) \in{family}"
+    letters = [x.strip() for x in m.group(1).split(",")]
+    apart = "".join(rf" , {a} \neq {b}" for a, b in combinations(letters, 2)) if family else ""
+    return rf"{m.group(1)} \in{family}{apart}"
 
 
 # --- a tail in parentheses ---------------------------------------------------
@@ -113,9 +123,6 @@ def letter_set_repl(m: re.Match[str]) -> str:
 _LAST_GROUP_RE: Final = re.compile(
     r"\\left\(((?:(?!\\left|\\right|\\forall)[^&\n])*)\\right\)(\s*[.,;]?\s*(?:\\end\{\w+\}\s*)*)$"
 )
-_SCRIPTS = r"(?:\s*[_^]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[A-Za-z0-9']))*"
-_WRAPPED = r"(?:\\(?:mathcal|mathbb|mathbf|mathit|mathrm|mathscr|text)\s*\{[^{}]*\}|\\?[A-Za-z]\w*)"
-_ONE_NAME = rf"{_WRAPPED}{_SCRIPTS}"
 _RANGE_END = (
     rf"(?:\d+|{_ONE_NAME}|\\left\s*\||\|\s*{_ONE_NAME}\s*\|)(?:\s*[+-]\s*(?:\d+|{_ONE_NAME}))?"
 )

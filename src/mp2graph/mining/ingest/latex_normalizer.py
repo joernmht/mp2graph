@@ -342,6 +342,8 @@ class DocContext:
     readings: dict[str, tuple[str, ...]] = field(default_factory=dict, compare=False)
     #: letter -> the single family the body binds it over (exact binders).
     letter_family: dict[str, str] = field(default_factory=dict, compare=False)
+    #: letter -> the family the header states for it (``%@ letter k over=I``).
+    stated_family: dict[str, str] = field(default_factory=dict, compare=False)
     #: Letters the header states or a binder of the body binds. ``bound`` holds
     #: more: a letter that only takes an offset in a script (``x_{m + 1}``) is
     #: index arithmetic, and may still stand for one fixed element.
@@ -391,6 +393,7 @@ class DocContext:
             derived=derived if derived is not None else {},
             readings=readings if readings is not None else {},
             letter_family=letter_family,
+            stated_family=dict(header.letters),
             index_letters=frozenset(stated),
             redeclare=redeclare,
             domains=header.domains,
@@ -407,6 +410,7 @@ class DocContext:
             shapes=self.shapes,
             bound=self.bound,
             letter_family=self.letter_family,
+            stated_family=self.stated_family,
             derived=self.derived,
             readings=self.readings,
             redeclare=self.redeclare,
@@ -651,11 +655,37 @@ def _piece_word(piece: str) -> str | None:
     return None
 
 
-def _index_pieces(piece: str, ctx: DocContext) -> list[str] | None:
+_FLAT_SUBSCRIPT_RE = re.compile(r"_\{([^{}]*)\}")
+_LONE_INDEX_RE = re.compile(r"\s*([a-z])\s*(?:[+-]\s*\d+\s*)?")
+
+
+@lru_cache(maxsize=512)
+def _lone_indices(row: str) -> frozenset[str]:
+    """The letters a row prints alone in a slot of a subscript."""
+    pieces = (q for m in _FLAT_SUBSCRIPT_RE.finditer(row) for q in m.group(1).split(","))
+    return frozenset(m.group(1) for q in pieces if (m := _LONE_INDEX_RE.fullmatch(q)))
+
+
+def _row_indices(m: re.Match[str]) -> frozenset[str]:
+    """:func:`_lone_indices` of the row a rewrite rule has matched in."""
+    end = m.string.find("\n", m.start())
+    start = m.string.rfind("\n", 0, m.start()) + 1
+    return _lone_indices(m.string[start : len(m.string) if end < 0 else end])
+
+
+def _index_pieces(
+    piece: str, ctx: DocContext, row: frozenset[str] = frozenset(), base: str = ""
+) -> list[str] | None:
     """The index expressions a script piece denotes, or ``None`` if the
-    piece is not made of bound letters (a label, or something else)."""
+    piece is not made of index letters (a label, or something else). A run
+    of letters is one index each where every letter is bound in the document
+    or stands alone in a slot of the same row (``row``), unless the header
+    declares the symbol ``base`` with that label as a scalar (``H_it``)."""
     q = piece.strip()
     w = _piece_word(q)
+    labelled = f"{base}_{w}"
+    if w and len(w) > 1 and labelled in ctx.params | ctx.variables and labelled not in ctx.shaped:
+        return None
     if w is not None and w in ctx.bound:
         return [w]
     om = _OFFSET_RE.fullmatch(q)
@@ -664,13 +694,15 @@ def _index_pieces(piece: str, ctx: DocContext) -> list[str] | None:
     if re.fullmatch(r"[A-Za-z](?:\s+[A-Za-z])+", q):
         letters = q.split()
         # MathML spaces the letters of a word too: m i n is the label min
-        if "".join(letters).lower() not in SCRIPT_LABELS and all(ch in ctx.bound for ch in letters):
+        if "".join(letters).lower() not in SCRIPT_LABELS and all(
+            ch in ctx.bound or ch in row for ch in letters
+        ):
             return letters
     if (
         w is not None
         and re.fullmatch(r"[A-Za-z]{2,}", w)
         and w.lower() not in SCRIPT_LABELS
-        and all(ch in ctx.bound for ch in w)
+        and all(ch in ctx.bound or ch in row for ch in w)
     ):
         # Glued single-letter indices (x_{ij} with i and j bound): the
         # dominant hand-written spelling. A word is a label only when at
@@ -1499,6 +1531,44 @@ def _in_case_condition(text: str, lo: int, pos: int) -> bool:
     return depth > 0 and group % 2 == 0
 
 
+_LEADING_LETTER_RE = re.compile(r"(\\mathit\{[^{}]*\}|[A-Za-z]\w*)\s*$")
+_LEADING_NAME_RE = re.compile(r"\s*(\\mathit\{[^{}]*\}|[A-Za-z]\w*)")
+_WRAPPED_SET_RE = re.compile(r"\\(?:mathcal|mathit)\{([^{}]*)\}")
+
+
+def _set_name(printed: str) -> str:
+    return _WRAPPED_SET_RE.sub(r"\1", printed).replace("\\_", "_").strip()
+
+
+def _home_set(m: re.Match[str], ctx: DocContext, lo: int, hi: int) -> str:
+    r"""The set a restricted set is widened to: its base name, or, where the
+    set depends on an index, the family the header states for the letter in
+    front of it if the letter takes only slots of that family in the row
+    (``a' \in \Phi_{a}``: neighbours of ``a``, a part of ``A``). The set of
+    the letter's own name (``s \in S_{a}``) is a family by itself, and two sets
+    of one letter (arcs into a node, arcs out of it) stay apart."""
+    lead = _LEADING_LETTER_RE.search(m.string, lo, m.start())
+    if lead is None or not m.group(3).lstrip().startswith(("_", "^", r"\left(")):
+        return m.group(2)
+    letter = _plain_name(lead.group(1))
+    home = ctx.stated_family.get(letter)
+    base = _set_name(m.group(2))
+    if home is None or base in (home, letter.rstrip("p").upper()):
+        return m.group(2)
+    for o in _RESTRICTED_SET_RE.finditer(m.string, lo, hi):
+        other = _LEADING_LETTER_RE.search(m.string, lo, o.start())
+        if other and _plain_name(other.group(1)) == letter and _set_name(o.group(2)) != base:
+            return m.group(2)
+    slots: set[str] = set()
+    for sm in _SYMBOL_SUB_RE.finditer(m.string, lo, hi):
+        shape = ctx.shapes.get(_plain_name(sm.group(1)), ())
+        for piece, family in zip(_split_top_commas(sm.group(2)), shape, strict=False):
+            first = _LEADING_NAME_RE.match(piece)
+            if first and _plain_name(first.group(1)) == letter:
+                slots.add(family)
+    return rf"\mathcal{{{home}}}" if slots == {home} else m.group(2)
+
+
 def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
@@ -1520,15 +1590,9 @@ def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
                 continue
             if _summand_after(m.string, o.start(), lo, hi) == mine:
                 return m.group(0)
-    such_that = mine is not None and re.search(r":|\\mid|\\vert|\|", mine[0])
     in_binder = mine is not None or _in_extremum_binder(m.string, lo, m.start(), hi)
-    if (
-        in_binder
-        and not such_that
-        and (
-            (mine is not None and _names_variable(mine[1], ctx))
-            or _VALUE_RE.search(m.string, lo, hi)
-        )
+    if in_binder and (
+        (mine is not None and _names_variable(mine[1], ctx)) or _VALUE_RE.search(m.string, lo, hi)
     ):
         # A sum over variables: widened, it would sum over variables the
         # paper's sum leaves out; a rounded sum of data would forget what it
@@ -1536,8 +1600,9 @@ def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
         # structural reader keeps it as a 0/1 factor where it can (ADR-0018
         # point 22), and the marker is dropped after the last rule, so a row
         # the reader cannot narrow reads exactly as before.
-        return m.group(1) + m.group(2) + KEPT_SET + "{" + m.group(2) + m.group(3) + "}"
-    return m.group(1) + m.group(2)
+        base = _home_set(m, ctx, lo, hi)
+        return m.group(1) + base + KEPT_SET + "{" + m.group(2) + m.group(3) + "}"
+    return m.group(1) + _home_set(m, ctx, lo, hi)
 
 
 def _text_ident_script_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -1655,6 +1720,33 @@ def _glued_product_repl(m: re.Match[str], ctx: DocContext) -> str:
     return _pad(m, f"{_spell(left)} \\cdot {_spell(right)}")
 
 
+_RUN_PIECE = r"(?:\\mathit\{[A-Za-z]+\}|[A-Za-z]+)"
+#: Letters (or words) printed side by side with nothing but spaces between.
+_SPACED_RUN_RE = re.compile(
+    rf"(?<![\\A-Za-z0-9_]){_RUN_PIECE}(?:[ \t]+{_RUN_PIECE})+(?![A-Za-z0-9])"
+)
+
+
+def _recorded_run_repl(m: re.Match[str], ctx: DocContext) -> str:
+    """A run of letters the header records as one name (``%@ run td``) is that
+    name wherever it is printed letter by letter, in scripts too: ``t d_{i}``
+    is ``\\mathit{td}_{i}``. The longest run wins, the leftmost of equally long
+    ones."""
+    if not ctx.runs:
+        return m.group(0)
+    pieces = m.group(0).split()
+    plain = [re.sub(r"\\mathit\{([A-Za-z]+)\}", r"\1", q) for q in pieces]
+    for size in range(len(pieces), 1, -1):
+        k = 0
+        while k + size <= len(pieces):
+            name = "".join(plain[k : k + size])
+            if name in ctx.runs:
+                pieces[k : k + size] = [_spell(name)]
+                plain[k : k + size] = [name]
+            k += 1
+    return " ".join(pieces)
+
+
 def _bare_sub_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
@@ -1683,7 +1775,8 @@ def _superscript_repl(m: re.Match[str], ctx: DocContext, *, want: str) -> str:
         return m.group(0)  # two subscripts: not a plain scripted symbol
     sub = sub_a if sub_a is not None else sub_b
     pieces = _split_top_commas(sup)
-    idx = [_index_pieces(q, ctx) for q in pieces]
+    row = _row_indices(m)
+    idx = [_index_pieces(q, ctx, row, _plain_name(base)) for q in pieces]
     if all(ip is not None for ip in idx):
         if want != "index":
             return m.group(0)
@@ -1714,6 +1807,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         return m.group(0)
     base, sub = m.group(1), m.group(2)
     bname = _plain_name(base)
+    row = _row_indices(m)
     keep: list[str] = []
     labels: list[str] = []
     expanded = False
@@ -1721,7 +1815,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         qs = q.strip()
         if not qs:
             return m.group(0)
-        idx = _index_pieces(qs, ctx)
+        idx = _index_pieces(qs, ctx, row, bname)
         if idx is not None:
             # Spaced or glued bound letters (i j, ij) become one index each.
             expanded = expanded or len(idx) > 1
@@ -1992,6 +2086,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         "[αβγδεζηθικλμνξοπρςστυφχψωΓΔΘΛΞΠΣΥΦΨΩℓϑϕϵϖϱ℘]",
         lambda m: r"\mathit{" + _GREEK_UNICODE[m.group(0)] + "}",
         "unicode Greek identifier to \\mathit{name}",
+    ),
+    _ctx_rule(
+        "recorded_run",
+        _SPACED_RUN_RE,
+        _recorded_run_repl,
+        "a run of letters the header records as one name is joined (t d_{i} -> \\mathit{td}_{i})",
     ),
     # --- decorated identifiers (corpus evidence: 130 of 168 grammar-failing
     # papers in the 2026-08 sprint decorate names with accents or primes;

@@ -96,8 +96,8 @@ _GUARD_HEADER = _HEADER.replace(
 )
 
 
-def _guarded(row: str) -> tuple[IngestionResult, str]:
-    doc = _GUARD_HEADER + "\\begin{align}\n" + _OBJ + "\n" + row + "\n\\end{align}\n"
+def _guarded(row: str, header: str = _GUARD_HEADER) -> tuple[IngestionResult, str]:
+    doc = header + "\\begin{align}\n" + _OBJ + "\n" + row + "\n\\end{align}\n"
     norm, _prov = normalize_latex(doc, source="kept.tex")
     line = next(ln for ln in norm.splitlines() if "\\tag{r1}" in ln)
     return ingest_latex(doc, source="kept.tex"), line
@@ -127,11 +127,19 @@ def test_an_intersection_with_the_whole_family_is_not_kept() -> None:
     assert _no_factor(r)
 
 
-def test_a_restriction_over_another_family_than_the_slot_is_not_kept() -> None:
-    # u is declared over G; a factor over K would range over other elements
-    r, _line = _guarded(
-        r"  & v_{h} \le \sum_{g \in \mathcal{K}_{h}} u_{g} \forall h \in \mathcal{H} \tag{r1} \\"
-    )
+def test_a_set_of_another_name_holds_elements_of_the_slots_family() -> None:
+    # g is stated over G and u is declared over G: K_{h} is a set of gates, so
+    # the factor ranges over G
+    row = r"  & v_{h} \le \sum_{g \in \mathcal{K}_{h}} u_{g} \forall h \in \mathcal{H} \tag{r1} \\"
+    r, _line = _guarded(row)
+    assert r.ok, r.failures
+    (ind,) = [p for p in r.formulation.parameters if p.name.startswith("in_")]
+    assert (ind.name, ind.shape) == ("in_K", ("G", "H"))
+    (term,) = [t for t in _row(r, "r1").rhs if t.ref == "u"]
+    assert term.operator_over == ("G",) and term.coefficient == "in_K"
+    # without the statement about g nothing says what K holds: a factor over K
+    # would range over other elements
+    r, _line = _guarded(row, header=_GUARD_HEADER.replace("%@ letter g over=G :: gate\n", ""))
     assert r.ok, r.failures
     assert _no_factor(r)
 

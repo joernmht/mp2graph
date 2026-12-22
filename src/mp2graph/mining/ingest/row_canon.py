@@ -269,6 +269,8 @@ class RowContext:
     #: letter -> the one family the body binds it over in exact binders
     #: (absent when the body binds it over several families or none).
     letter_family: dict[str, str] = field(default_factory=dict)
+    #: letter -> the family the header states for it.
+    stated_family: dict[str, str] = field(default_factory=dict)
     #: Derived parameters created so far: name -> (shape, definition). Shared
     #: and mutable on purpose: the normalizer collects them across rows.
     derived: dict[str, tuple[tuple[str, ...], str]] = field(default_factory=dict)
@@ -922,6 +924,8 @@ class _Reader:
         self.shadowed: set[str] = set()
         #: index letters the tail of the row names (the row quantifies them)
         self.outer: set[str] = set()
+        #: the row is an objective: a number, so every letter of it is summed
+        self.objective = False
         self.widened = False
         #: names the row for derived symbols (shared by the row's sub-readers)
         self.row_id = "row"
@@ -933,6 +937,7 @@ class _Reader:
         sub.usage = self.usage
         sub.shadowed = self.shadowed
         sub.outer = self.outer
+        sub.objective = self.objective
         sub.row_id = self.row_id
         sub.counter = self.counter
         return sub
@@ -1467,15 +1472,8 @@ class _Reader:
         body = self.term()
         printed, binder = _kept_binder(binder)
         factors: list[_Sym] = []
-        # a "such that" binder (f : g \in A_{f}) states its letters through a
-        # condition; it is read as before
         narrow: list[tuple[str, tuple[str, ...]]] | None = (
-            []
-            if _NARROWING[0]
-            and upper is None
-            and _such_that(_lex(binder)) is None
-            and _holds_variable(body, self.ctx)
-            else None
+            [] if _NARROWING[0] and upper is None and _holds_variable(body, self.ctx) else None
         )
         shadowed, derived = set(self.shadowed), dict(self.ctx.derived)
         try:
@@ -1571,6 +1569,13 @@ class _Reader:
             if t.kind == "open" and t.val == "(":
                 j = _group_end(self.toks, self.i)
                 inner = self.text[t.end : self.toks[j].start].strip()
+                if inner.isdigit() and not self.script_at(j + 1):
+                    # z_{i} (1): the element 1, or the value at 1, never z times 1
+                    if len(subs) + 1 != len(ctx.shape(name)):
+                        raise _Refuse(f"{name!r} is read at {inner!r}, which it has no index for")
+                    subs.append(inner)
+                    self.i = j + 1
+                    continue
                 args = [_norm_piece(a) for a in _split_top(inner, ",;")]
                 if args and all(self.index_like(a, nested=True) for a in args):
                     subs.extend(args)
@@ -1674,6 +1679,8 @@ class _Reader:
             return subs
         if not self.ctx.redeclare:
             return subs
+        if name in self.ctx.derived or name.startswith("prod_"):
+            return subs  # the reader wrote this symbol itself: its order is meant
         fams: list[str] = []
         for piece in subs:
             m = re.match(_IDX_ATOM, piece)
@@ -1723,7 +1730,6 @@ _TUPLE_PIECE_RE = re.compile(
     r"^(?:\\left\s*)?[(〈\[]\s*(.*?)\s*(?:\\right\s*)?[)〉\]]$|^\\left\\langle\s*(.*?)\s*\\right\\rangle$"
 )
 _CASE_WORDS = frozenset({"if", "otherwise", "for", "and", "or", "else", "when"})
-_SUCH_THAT_RE = re.compile(r":|\||\\mid|\\vert|\\colon")
 _CASE_GAP = r"\s*(?:\\cdot\s*|\s)"
 _SPACED_CASE_WORD_RE = re.compile(
     r"(?<![A-Za-z\\])("
@@ -1993,11 +1999,19 @@ def _indicators(
             raise _Refuse("a union is not kept as a factor")
         letters = list(own)
         words: list[str] = []
-        for t in toks:
+        for t, after in zip(toks, [*toks[1:], None], strict=True):
             if t.kind == "name":
+                if after is not None and after.kind == "name":
+                    # t r_{e}: a name in two letters, or a product; which
+                    # letters it depends on cannot be told
+                    raise _Refuse("a restriction with two names side by side")
+                scripted = after is not None and after.val in ("_", "^")
+                if scripted and ctx.shape(t.val):
+                    words.append(t.val)  # l_{i} = l: the symbol l, then the letter
+                    continue
                 if t.val in letters:
                     continue
-                if t.val in fam_of and ctx.is_symbol(t.val):
+                if t.val in fam_of and ctx.is_symbol(t.val) and not ctx.shape(t.val):
                     raise _Refuse("a restriction names a symbol and a letter alike")
                 if t.val in fam_of:
                     letters.append(t.val)
@@ -2009,6 +2023,8 @@ def _indicators(
                 ):
                     # the letter i of a header that also calls a family i
                     letters.append(t.val)
+                elif _homonym_letter(t.val, ctx):
+                    letters.append(t.val)  # bare, and a symbol is never bare
                 elif (ctx.is_symbol(t.val) or t.val in ctx.indices) and (
                     t.val in rd.outer or t.val in ctx.bound or t.val in ctx.letter_family
                 ):
@@ -2089,12 +2105,8 @@ def _check_factor_scope(
 ) -> None:
     """A factor's indices must be readable from the term (ADR-0011's rule for
     coefficients): each is a binding of every referenced variable, or the one
-    letter in scope over its family (the sum's letters and the row's tail).
-    A summand that carries a factor already (nested restricted sums) is not
-    given a second one."""
+    letter in scope over its family (the sum's letters and the row's tail)."""
     ctx = rd.ctx
-    if any(s.name.startswith("in_") and s.name not in ctx.params for m in body for s in m.syms):
-        raise _Refuse("a summand with a factor already")
     refs = [s for m in body for s in m.syms if ctx.is_var(s.name)]
     for s in refs:
         for fam_decl, expr in zip(ctx.shape(s.name), s.subs, strict=False):
@@ -2268,6 +2280,30 @@ def binder_has_condition(binder: str) -> bool:
         return False
 
 
+def _subjects(toks: list[_Tok]) -> set[str]:
+    """The letters a binder names in front of its "such that": what it sums
+    over, set names left out."""
+    named: set[str] = set()
+    for cl in _split_clause_toks(toks):
+        depths = _depths(cl)
+        at = next(
+            (
+                k
+                for k, t in enumerate(cl)
+                if depths[k] == 0 and t.kind == "cmd" and t.val in (r"\in", r"\ni")
+            ),
+            None,
+        )
+        named.update(t.val for t in (cl if at is None else cl[:at]) if t.kind == "name")
+    return named
+
+
+#: Signs with a set behind them: the name there is no index of the row.
+_BEFORE_A_SET: Final = frozenset(
+    {r"\in", r"\notin", r"\subseteq", r"\subset", r"\cup", r"\cap", r"\setminus", r"\backslash"}
+)
+
+
 def _binder_groups(
     binder: str, letters: list[str]
 ) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
@@ -2290,18 +2326,7 @@ def _binder_groups(
     cut = _such_that(toks)
     subject = list(letters)
     if cut is not None:
-        named: set[str] = set()
-        for cl in _split_clause_toks(toks[:cut]):
-            depths = _depths(cl)
-            at = next(
-                (
-                    k
-                    for k, t in enumerate(cl)
-                    if depths[k] == 0 and t.kind == "cmd" and t.val in (r"\in", r"\ni")
-                ),
-                None,
-            )
-            named.update(t.val for t in (cl if at is None else cl[:at]) if t.kind == "name")
+        named = _subjects(toks[:cut])
         subject = [x for x in letters if x in named] or list(letters)
     group = {x: k for k, x in enumerate(subject)}
 
@@ -2364,8 +2389,9 @@ def _drop_letters(m: _Mono, letters: Collection[str]) -> _Mono:
     )
 
 
-def _membership_letters(binder: str) -> set[str]:
-    r"""The letters a binder binds by a membership clause.
+def _membership_letters(binder: str, *, ranges: bool = False) -> set[str]:
+    r"""The letters a binder binds by a membership clause, with ``ranges`` also
+    by the start of a range (``j = 1``).
 
     Read clause by clause: in ``i' \leq i, j \in S`` the letter ``i`` closes a
     relation and is no subject of the membership that follows it.
@@ -2392,6 +2418,8 @@ def _membership_letters(binder: str) -> set[str]:
             pending.extend(t.val for t in cl if t.kind == "name")
         else:
             pending = []
+            if ranges and len(cl) == 3 and cl[0].kind == "name" and cl[1].val == "=":
+                out.add(cl[0].val)
     return out
 
 
@@ -2431,8 +2459,9 @@ def _sum_restrictions(
         return name != letter and not ctx.is_symbol(name)
 
     out: list[tuple[str, str, str]] = []
+    clauses = re.split(r"[,;:|]|\\mid(?![A-Za-z])|\\colon(?![A-Za-z])", binder)
     if upper is not None:
-        m = _RANGE_BINDER_RE.match(binder)
+        m = _RANGE_BINDER_RE.match(clauses[0])
         if m is None or m.group(1) not in families:
             return []
         letter = m.group(1)
@@ -2448,9 +2477,9 @@ def _sum_restrictions(
                 out.append((letter, r"\geq", low.group(1)))
             elif low.group(2) == "+":
                 out.append((letter, ">", low.group(1)))
-        return out
-    members = _membership_letters(binder)
-    for clause in re.split(r"[,;:|]|\\mid(?![A-Za-z])|\\colon(?![A-Za-z])", binder):
+        clauses = clauses[1:]  # "j = 1 , j \neq i": what stands next to the range
+    members = _membership_letters(binder, ranges=True)
+    for clause in clauses:
         chain = _BINDER_CHAIN_RE.match(clause)
         if chain is not None and chain.group(3) in families:
             first, rel_first, running, rel_last, last = chain.groups()
@@ -2528,10 +2557,14 @@ def _clauses(
     widened = False
     range_open = False  # inside "i = 1, 2, ..., n": the items after the first
     pending: list[str] = []  # lone letters waiting for a following ``\in``
-    listed_to = 0  # where the last of them ends in ``src``
+    # "i, t : (i, j, t) \in A": what stands behind the "such that" of a sum is
+    # a condition on the letters in front of it; any other letter in it is an
+    # index of the row (an objective has none: there it is summed as well)
+    cut = None if tail or rd.objective else _such_that(toks)
+    summed = _subjects(toks[:cut]) if cut is not None else set()
     # letters this binder binds by a membership; a relation between an outer
     # index and one of them restricts that letter and binds nothing
-    members = set() if tail else _membership_letters(src)
+    members = set() if tail else _membership_letters(src, ranges=True)
     # What a constraint is stated for and what a sum runs over cannot depend on
     # a decision of a linear model: behind a printed \forall and in a binder a
     # name nobody declared is data. A tail without the sign may be the next
@@ -2677,14 +2710,6 @@ def _clauses(
                 raise _Refuse("binder subject not understood")
             shared = list(pending)  # "h, i \in I": letters listed before the subject
             pending.clear()
-            if (
-                not tail
-                and shared
-                and set(shared) < set(tuple_letters)
-                and _SUCH_THAT_RE.fullmatch(src[listed_to : cl[0].start].strip())
-            ):
-                # "i : (i, j) \in A": the sum runs over i, the letter j is the row's
-                tuple_letters, shared, fixed = shared, [], True
             if fam is not None and fam[1] == len(rhs):
                 family: str | None = fam[0]
                 exact = True
@@ -2714,6 +2739,41 @@ def _clauses(
                 if slots == {re.sub(r"_.*$", "", family)} != {family}:
                     (family,) = slots
                     exact = False
+            if (
+                family is not None
+                and named is None
+                and letters
+                and fam is not None
+                and fam[1] < len(rhs)
+                and rhs[fam[1]].val in ("_", "^", "(")
+            ):
+                # a' \in \Phi_{a}: a set that depends on an index is a part of
+                # the family its letter indexes, whatever its name
+                slots = {f for x in letters for f in rd.usage.get(x, ())}
+                homes = {ctx.stated_family.get(x) for x in letters}
+                if len(slots) == 1 and slots == homes and slots != {family}:
+                    (family,) = slots
+                    exact = False
+            if cut is not None and cl[0].start > toks[cut].start and named is None:
+                subject = tuple_letters or letters
+                mine = [x for x in subject if x in summed]
+                if len(mine) < len(subject) and (tuple_letters or narrow is not None):
+                    # a condition that names the row's own letters
+                    for letter in dict.fromkeys([*shared, *mine]):
+                        bind(letter, None, exact=True)
+                    if narrow is None:
+                        widened = True
+                    elif fixed:
+                        narrow.append((src[cl[0].start : cl[-1].end], ()))
+                    else:
+                        narrow.append((src[rhs[0].start : rhs[-1].end], tuple(subject)))
+                    continue
+                if narrow is not None:
+                    # "i, j : j \in J_{i}": the letters without a set of their own
+                    for letter in shared:
+                        if letter not in subject:
+                            bind(letter, None, exact=True)
+                    shared = []
             restricted = family is not None and not exact
             # (r, s) \in R_{b}^{2}: pairs of elements of R
             power = (
@@ -2770,7 +2830,6 @@ def _clauses(
             if any(ctx.is_symbol(n) and not _homonym_letter(n, ctx) for n in names):
                 raise _Refuse("stray symbol in binder")
             pending.extend(names)
-            listed_to = cl[-1].end
             continue
         if (
             cl[0].kind == "open"
@@ -2874,6 +2933,20 @@ def _clauses(
                 bind(running.val, None, exact=False)
                 widened = True
                 continue
+        # "i \in I : i \ge 2" under a sum: a condition on a letter that has its
+        # set. One that compares it with an index of the row is no factor but a
+        # restriction of the sum (:func:`_sum_restrictions`).
+        if (
+            narrow is not None
+            and len(rels) == 1
+            and rels[0] == 1
+            and cl[0].val in dict(pairs)
+            and cl[1].val != "="
+            and not any(t.kind == "name" and t.val in stated for t in cl[2:])
+        ):
+            check_data(cl)
+            narrow.append((src[cl[0].start : cl[-1].end], ()))
+            continue
         # a range or bound on a letter: i = 1, ..., n / i \ge 2 / i = 1
         if (
             cl[0].kind == "name"
@@ -3079,7 +3152,7 @@ def _tuple_before(toks: list[_Tok], comma: int) -> int:
     """Where the tail starts when ``toks[comma]`` separates two tuples: at the
     first one if it can be no argument. ``c_{i, k, j, l} (i, j) , (k, l) \\in A``
     is stated for the tuples ``(i, j)`` and ``(k, l)``, because the symbol has
-    the indices ``i`` and ``j`` already."""
+    the indices ``i`` and ``j`` already; and a number is no function."""
     j = comma - 1
     if j < 1 or toks[j].kind != "close":
         return comma
@@ -3087,6 +3160,8 @@ def _tuple_before(toks: list[_Tok], comma: int) -> int:
         j -= 1
     members = [t.val for t in toks[j + 1 : comma - 1] if t.kind == "name"]
     i = j - 1
+    if i >= 0 and toks[i].kind == "num" and len(members) > 1:
+        return j
     if i < 0 or toks[i].kind != "rb":
         return comma
     while i >= 0 and toks[i].kind != "lb":
@@ -4179,7 +4254,8 @@ def _settle_binders(
                 rel, other = (rel, b) if a == x else (_RELATION_FLIPPED[rel], a)
                 for si, mi in dummies[x]:
                     m = out[si][mi]
-                    out[si][mi] = replace(m, where=(*m.where, (x, rel, other)))
+                    if (x, rel, other) not in m.where:  # the binder may say it too
+                        out[si][mi] = replace(m, where=(*m.where, (x, rel, other)))
                 kept.remove(r)
             pairs = [p for p in pairs if p[0] != x]
             widened = True
@@ -4291,8 +4367,15 @@ def _canonicalize(
         raise _Refuse("no algebra")
     rels = _relations(alg)
     rd = _Reader(text, alg, ctx, widen=widen)
+    rd.objective = objective
     rd.row_id = row_id
-    rd.outer = {t.val for t in tail if t.kind == "name" and not ctx.is_symbol(t.val)}
+    rd.outer = {
+        t.val
+        for before, t in zip([None, *tail], tail, strict=False)
+        if t.kind == "name"
+        and not ctx.is_symbol(t.val)
+        and not (before is not None and before.val in _BEFORE_A_SET)
+    }
     widened = False
 
     def side(lo: int, hi: int) -> list[_Mono]:
