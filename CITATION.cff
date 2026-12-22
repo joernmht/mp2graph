@@ -8,7 +8,7 @@ authors:
 url: "https://github.com/joernmht/mp2graph"
 repository-code: "https://github.com/joernmht/mp2graph"
 license: Apache-2.0
-version: 0.7.0
+version: 0.8.0
 abstract: >-
   MP2Graph (mathematical program to graph) translates optimization models,
   as printed in papers or written as code, into one canonical model and typed

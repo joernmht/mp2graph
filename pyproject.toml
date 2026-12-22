@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mp2graph"
-version = "0.7.0"
+version = "0.8.0"
 description = "MP2Graph: printed optimization models as canonical models and typed graphs, deterministically."
 readme = "README.md"
 requires-python = ">=3.11"

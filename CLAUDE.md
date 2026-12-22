@@ -52,13 +52,14 @@ yours — don't "fix" it in unrelated PRs; only keep `src/` and `tests/` clean.
 
 ## Releasing to PyPI
 
-The package goes to PyPI as `mp2graph` (not released yet; 0.7.0 will be the first
-release under this name, after lp2graph 0.3.0 to 0.5.0, the first on 2026-07-11) via
+The package goes to PyPI as `mp2graph` (since 0.7.0, 2026-12-13; before that as
+lp2graph 0.3.0 to 0.5.0, the first on 2026-07-11) via
 **trusted publishing** (OIDC — no tokens anywhere). `release.yml` publishes
 whatever `main` is at the tag, and CI does **not** gate it, so only release
 when CI on `main` is green:
 
-1. Bump `version` in `pyproject.toml`, commit, push, wait for CI.
+1. Bump the version in `pyproject.toml`, `src/mp2graph/__init__.py`, `CITATION.cff`
+   and `docs/STACK.md`, date the CHANGELOG entry, commit, push, wait for CI.
 2. `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must match the
    pyproject version. `release.yml` builds sdist+wheel, then the publish job
    **waits for Joern's approval** (environment `pypi`: required reviewer
