@@ -284,7 +284,10 @@ def power_tuple_repl(m: re.Match[str], single: Collection[str]) -> str:
     r"""``(r, s) \in R_{b}^{2}`` -> ``r \in R_{b} , s \in R_{b}`` when the tuple
     has as many members as the power says and ``R`` is a set of single elements
     (``single``: the families some letter runs over by itself). For a set of
-    pairs the numeral is a label (``A^{2}``: the arcs of the second kind)."""
+    pairs the numeral is a label (``A^{2}``: the arcs of the second kind), and
+    a pair with a name of its own (``a = (i, j) \in A^{2}``) is one element."""
+    if m.string[: m.start()].rstrip().endswith("="):
+        return m.group(0)
     members = [x.strip() for x in m.group("members").split(",")]
     name = re.sub(r"\\math(?:cal|bf)\{\s*([^{}]*?)\s*\}", r"\1", m.group("set"))
     if len(members) != int(m.group("power")) or name not in single:

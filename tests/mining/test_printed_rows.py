@@ -1,4 +1,4 @@
-"""Printed forms of rows and what the reader makes of them (ADR-0018 points 22 and 27 to 30).
+"""Printed forms of rows and what the reader makes of them (ADR-0018 points 22 and 27 to 34).
 
 Every row is synthetic (invented symbols and sets). A case states the row as a publisher
 prints it, the canonical row it becomes, and whether the reading is exact, widened (recorded
@@ -245,6 +245,57 @@ _READ = [
         "exact",
         id="a_run_recorded_as_one_letter",
     ),
+    # Scripts (point 32)
+    pytest.param(
+        r"v_{i \left(t + 1\right)} \geq v_{i t} , \forall i \in I , t \in T",
+        (),
+        r"v_{i,t + 1} \ge v_{i,t} \qquad \forall i \in \mathcal{I},\; \forall t \in \mathcal{T}",
+        "exact",
+        id="an_offset_in_brackets_behind_a_letter",
+    ),
+    pytest.param(
+        r"x_{i 1} \leq 1 , \forall i \in I",
+        (),
+        r"x_{i,1} \le 1 \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_letter_and_a_digit_where_the_shape_has_both_places",
+    ),
+    pytest.param(
+        r"y_{i} \geq c_{i}^{\text{lit}} , \forall i \in I",
+        ("param c_lit shape=I kind=vector domain=- :: c",),
+        r"y_{i} \ge \mathit{c\_lit}_{i} \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_word_whose_letters_are_all_indices",
+    ),
+    pytest.param(
+        r"p_{i}^{a} \leq p_{i}^{s} , \forall i \in I",
+        (
+            "var p_a shape=I domain=continuous role=primary drole=- lo=- hi=- :: p",
+            "var p_s shape=I domain=continuous role=primary drole=- lo=- hi=- :: p",
+            "label p_a",
+            "label p_s",
+        ),
+        r"\mathit{p\_a}_{i} \le \mathit{p\_s}_{i} \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="letters_recorded_as_labels",
+    ),
+    pytest.param(
+        r"q_{i , j}^{a , t} \leq H , \forall i \in I , j \in J , t \in T",
+        (
+            "var q_a shape=I,J,T domain=continuous role=primary drole=- lo=- hi=- :: q",
+            "label q_a",
+        ),
+        r"\mathit{q\_a}_{i,j,t} \le H \qquad \forall i \in \mathcal{I},\; \forall j \in \mathcal{J},\; \forall t \in \mathcal{T}",
+        "exact",
+        id="a_label_beside_an_index",
+    ),
+    pytest.param(
+        r"u_{f_{i}^{t}} \leq M , \forall i \in I , t \in T",
+        ("param f shape=I,T kind=matrix domain=- :: a station",),
+        r"u_{f_{i, t}} \le M \qquad \forall i \in \mathcal{I},\; \forall t \in \mathcal{T}",
+        "exact",
+        id="a_script_inside_a_script",
+    ),
     # Sums that are not over a whole set (points 22 and 29)
     pytest.param(
         r"\sum_{i \in \tilde{I}_{j}} x_{i , j} \leq 1 , \forall j \in J",
@@ -355,6 +406,105 @@ _READ = [
         "exact",
         id="neighbours_in_a_sum",
     ),
+    # Named pairs, nested sums and equations in a binder (points 33 and 34)
+    pytest.param(
+        r"\sum_{a = \left(i , j\right) \in A} w_{a} \leq H",
+        (),
+        r"\sum_{a \in \mathcal{A}} w_{a} \le H",
+        "exact",
+        id="a_named_arc",
+    ),
+    pytest.param(
+        r"\sum_{a = \left(i , k\right) \in A} w_{a} \leq 1 , \forall i \in I",
+        (),
+        r"\sum_{a \in \mathcal{A}} \mathit{in\_eq}_{a,i} \cdot w_{a} \le 1 \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_named_arc_out_of_a_node_of_the_row",
+    ),
+    pytest.param(
+        r"\sum_{a = \left(i , j\right) \in A} x_{i , j} \leq H",
+        (),
+        r"\sum_{i \in \mathcal{I}, j \in \mathcal{J}} \mathit{in\_A}_{i,j} \cdot x_{i,j} \le H",
+        "exact",
+        id="a_named_arc_of_which_only_the_ends_are_used",
+    ),
+    pytest.param(
+        r"\sum_{a = \left(i , k\right) \in A} \left(y_{i} - w_{a}\right) \leq H",
+        (),
+        r"\sum_{i \in \mathcal{I}, k \in \mathcal{I}} y_{i} - \sum_{a \in \mathcal{A}} w_{a} \le H",
+        "widened",
+        id="a_named_arc_and_an_end_in_different_terms",
+    ),
+    pytest.param(
+        r"w_{a} \leq 1 , \forall a = \left(i , k\right) \in A",
+        (),
+        r"w_{a} \le 1 \qquad \forall a \in \mathcal{A}",
+        "exact",
+        id="a_named_arc_in_the_tail",
+    ),
+    pytest.param(
+        r"\sum_{i \in I_{t}} \sum_{j \in J} x_{i , j} \leq 1 , \forall t \in T",
+        (),
+        r"\sum_{i \in \mathcal{I}, j \in \mathcal{J}} \mathit{in\_I}_{i,t} \cdot x_{i,j} \le 1 \qquad \forall t \in \mathcal{T}",
+        "exact",
+        id="a_restriction_of_the_outer_sum",
+    ),
+    pytest.param(
+        r"\sum_{t \in T} \sum_{i \in I_{t}} x_{i , j} \leq 1 , \forall j \in J",
+        (),
+        r"\sum_{t \in \mathcal{T}, i \in \mathcal{I}} \mathit{in\_I}_{i,t} \cdot x_{i,j} \le 1 \qquad \forall j \in \mathcal{J}",
+        "exact",
+        id="a_restriction_by_the_letter_of_the_outer_sum",
+    ),
+    pytest.param(
+        r"\sum_{k \in I , i \in I_{k}} g_{i , k} \leq 1 , \forall i \in I",
+        (),
+        r"\sum_{k \in \mathcal{I}} \mathit{in\_I}_{i,k} \cdot g_{i,k} \le 1 \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_membership_of_the_index_of_the_row",
+    ),
+    pytest.param(
+        r"\sum_{j \in J , i = o_{j}} x_{i , j} \leq H",
+        (),
+        r"\sum_{j \in \mathcal{J}, i \in \mathcal{I}} \mathit{in\_eq\_o}_{i,j} \cdot x_{i,j} \le H",
+        "exact",
+        id="an_equation_that_fixes_a_letter",
+    ),
+    pytest.param(
+        r"\sum_{i \in I_{j} \cap I_{t}} x_{i , j} \leq 1 , \forall j \in J , t \in T",
+        (),
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_I\_cap\_I}_{i,j,t} \cdot x_{i,j} \le 1 \qquad \forall j \in \mathcal{J},\; \forall t \in \mathcal{T}",
+        "exact",
+        id="two_parts_of_one_family_in_an_intersection",
+    ),
+    pytest.param(
+        r"\sum_{i \in \bar{I} \cup \underline{I}} y_{i} \leq H",
+        ("index I_bar ordered=0 cyclic=0 :: trains",),
+        r"\sum_{i \in \mathcal{I}} y_{i} \le H",
+        "widened",
+        id="two_accents_of_one_family_in_a_union",
+    ),
+    pytest.param(
+        r"y_{i} \leq H , \forall i \in \bar{I} \text{or} i \in \underline{I}",
+        ("index I_bar ordered=0 cyclic=0 :: trains",),
+        r"y_{i} \le H \qquad \forall i \in \mathcal{I}",
+        "widened",
+        id="two_accents_of_one_family_as_alternatives",
+    ),
+    pytest.param(
+        r"\sum_{i \in I_{j}^{t u r n}} x_{i , j} \leq 1 , \forall j \in J",
+        (),
+        r"\sum_{i \in \mathcal{I}} \mathit{in\_I\_turn}_{i,j} \cdot x_{i,j} \le 1 \qquad \forall j \in \mathcal{J}",
+        "exact",
+        id="a_set_with_a_label_letter_by_letter",
+    ),
+    pytest.param(
+        r"\sum_{a \in K^{+}} w_{a} - \sum_{a \in K^{-}} w_{a} \leq n",
+        ("index K ordered=0 cyclic=0 :: cycles",),
+        r"\sum_{a \in \mathcal{A}} \mathit{in\_K\_plus}_{a} \cdot w_{a} - \sum_{a \in \mathcal{A}} \mathit{in\_K\_minus}_{a} \cdot w_{a} \le n",
+        "exact",
+        id="signed_sets_under_the_name_of_another_family",
+    ),
     # Data that is not printed as one symbol (point 30)
     pytest.param(
         r"M \left(1 - x_{i , j}\right) c_{i} \geq y_{i} , \forall i \in I , j \in J",
@@ -452,6 +602,11 @@ _REFUSED = [
     ),
     pytest.param(r"z \left(0\right) = 0", (), id="a_value_at_a_number"),
     pytest.param(r"u_{y_{i}} \leq M , \forall i \in I", (), id="an_index_that_is_a_decision"),
+    pytest.param(
+        r"y_{k} \leq \sum_{j \in J , i = o_{j}} d_{i , j} , \forall k \in I",
+        (),
+        id="an_equation_under_a_sum_of_data",
+    ),
     pytest.param(r"x_{i , j} = 0 o r 1 , \forall i \in I , j \in J", (), id="zero_or_one_in_words"),
     pytest.param(
         r"y_{i} \leq H , - y_{i} \leq - n , \forall i \in I", (), id="two_relations_in_one_row"

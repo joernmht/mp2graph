@@ -571,11 +571,57 @@ ratio parameter", "bind each index over its own family").
     read, `x 2` is not): it is a script or a footnote the extraction set on
     the line as often as a factor.
 
+32. **A script is read from the inside out, and a label that is recorded is
+    a label** (extends points 5 and 28). Points 32 to 34 and the corrections
+    in them (`rewrite-2026.12.6`) come from reading accepted rows against
+    their print.
+
+    - *A script inside a script* is read first: `y_{v_{i}^{t}}` is `y` at the
+      element that the table `v` names for `i` and `t`.
+    - *An index letter and an offset in brackets* (`x_{i (t + 1)}`) are two
+      indices. Only a declared function, or a letter that is also written with
+      a plain letter in brackets (`k (s)`), takes the bracket as its argument.
+    - *A letter and a digit* (`x_{i 1}`) are two indices where the declared
+      shape has a place for both, otherwise a label as before.
+    - *A word is a word* although each of its letters is an index somewhere:
+      three letters or more set as text (`\phi^{\text{pri}}`), a longer run
+      that repeats a letter, and the words of the label lexicon.
+    - *`%@ label NAME`* in a header states that the script letter of `NAME`
+      belongs to the name (`t_a`, `t_d`: arrival, departure), also where the
+      document uses the same letter as an index. Which letters are labels is
+      a question about the whole document; the caller answers it, the reader
+      only applies the answer.
+
+33. **A named pair is one letter** (`\sum_{a = (i, j) \in A}`). What a term
+    is summed over depends on what the term names: `a` alone, the sum runs
+    over `a`; the ends alone, over the pairs in `A`; `a` and an end, over both
+    under a 0/1 factor "`a` starts at `i`". An end that the row binds is a
+    restriction of `a` (the arcs out of node `i`). In a tail, the ends are
+    quantified only if the row uses them. Before, each term was summed over
+    the arc and both ends, which counts it once for every pair of nodes.
+
+34. **A binder may state something about other letters than its own.**
+
+    - A restriction may name the letter of a sum around it
+      (`\sum_{t} \sum_{i \in I_{t}}`), and the restriction of the outer one of
+      two nested sums is kept like that of the inner one.
+    - A membership of an index of the row, in a set that depends on the summed
+      letter (`\sum_{k \in I, i \in I_{k}}` for every `i`), is a condition on
+      `k` and binds nothing.
+    - An equation (`\sum_{j \in J, i = o_{j}}`) fixes a letter. It is kept as a
+      0/1 factor or the row is refused: a sum over every `i` would be another
+      statement.
+    - A union, or alternatives, of two accents of one name
+      (`\bar{N} \cup \underline{N}`) is widened to the family `N`, never to
+      one of the two. An intersection of two restricted sets is kept.
+    - A set under the name of another family (`\sum_{a \in C^{+}}`, the arcs of
+      a cycle) holds elements of the family its letter is stated over.
+
 @@MEASURED@@
 
 ## Consequences
 
-- Rule table `rewrite-2026.12.5` (76 rules: points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.6` (78 rules: points 24 to 34; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.

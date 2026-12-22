@@ -354,6 +354,8 @@ class DocContext:
     domains: dict[str, str] = field(default_factory=dict, compare=False)
     #: ``%@ run`` names: runs of letters the source defines as one symbol.
     runs: frozenset[str] = frozenset()
+    #: ``%@ label`` names: a symbol with a script letter that is no index.
+    labels: frozenset[str] = frozenset()
     #: Symbols the rows print with the same index letters in two orders.
     two_orders: frozenset[str] = frozenset()
 
@@ -398,6 +400,7 @@ class DocContext:
             redeclare=redeclare,
             domains=header.domains,
             runs=header.runs,
+            labels=header.labels,
             two_orders=two_orders,
         )
 
@@ -433,6 +436,7 @@ class _Header:
     letters: dict[str, str]
     domains: dict[str, str]
     runs: frozenset[str]
+    labels: frozenset[str]
 
 
 @lru_cache(maxsize=32)
@@ -448,6 +452,7 @@ def _header_facts(lines: tuple[str, ...]) -> _Header:
     letters: dict[str, str] = {}
     domains: dict[str, str] = {}
     runs: set[str] = set()
+    labels: set[str] = set()
     for line in lines:
         lm = _LETTER_DECL_RE.match(line)
         if lm is not None:
@@ -456,6 +461,10 @@ def _header_facts(lines: tuple[str, ...]) -> _Header:
         rm = _RUN_DECL_RE.match(line)
         if rm is not None:
             runs.add(rm.group(1))
+            continue
+        nm = _LABEL_DECL_RE.match(line)
+        if nm is not None:
+            labels.add(nm.group(1))
             continue
         dm = _DECL_RE.match(line)
         if dm is None:
@@ -486,6 +495,7 @@ def _header_facts(lines: tuple[str, ...]) -> _Header:
         letters=letters,
         domains=domains,
         runs=frozenset(runs),
+        labels=frozenset(labels),
     )
 
 
@@ -506,7 +516,7 @@ def primed_letters(
     letters (``y_{p p'}`` became ``y_{p, p, p}``) and ``ip`` (``i'``) is a
     label. A run that is also two bound letters (``ip`` with ``i`` and ``p``
     both bound) stays two letters; a spelling the document declares or binds
-    keeps that meaning.
+    keeps that meaning, and a word such as ``up`` is a label.
     """
     out: dict[str, str] = {}
     written = set(_WRITTEN_NAME_RE.findall(body))
@@ -517,6 +527,8 @@ def primed_letters(
             name = stem + "p" * k
             if name in taken or name in bound or name in letter_family:
                 continue
+            if name in SCRIPT_LABELS:
+                continue  # up: a direction, unless the header states the letter
             if stem != "p" and "p" in bound:
                 continue  # ip: the bound letters i and p
             if name in written:
@@ -574,6 +586,10 @@ _LETTER_DECL_RE = re.compile(r"^\s*%@\s*letter\s+([A-Za-z_]\w*)\s+over=([A-Za-z_
 #: ``%@ run td``: a run of letters that is one symbol, declared or not. Like
 #: ``letter`` no part of the canonical header; no rule takes such a name apart.
 _RUN_DECL_RE = re.compile(r"^\s*%@\s*run\s+([A-Za-z_]\w*)")
+#: ``%@ label t_a``: the script ``a`` of ``t`` is part of the symbol's name and
+#: no index, whatever the letter stands for elsewhere. No part of the canonical
+#: header either.
+_LABEL_DECL_RE = re.compile(r"^\s*%@\s*label\s+([A-Za-z_]\w*)")
 _TOK = r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
 _BOUND_IN_RE = re.compile(r"(" + _TOK + r"(?:\s*,\s*" + _TOK + r")*)\s*\\in(?![A-Za-z])")
 #: What stands in front of the last operand of a clause.
@@ -673,33 +689,42 @@ def _row_indices(m: re.Match[str]) -> frozenset[str]:
     return _lone_indices(m.string[start : len(m.string) if end < 0 else end])
 
 
+def _indices_of_run(run: str, ctx: DocContext, row: frozenset[str], *, by_name: bool) -> bool:
+    """Whether a run of letters in a script is one index per letter: every
+    letter is bound in the document or stands alone in a slot of the same row.
+    With ``by_name`` two different small letters that the header declares as
+    indices under their own names do as well. Known label words and longer
+    runs that repeat a letter (``add``) are words."""
+    if run.lower() in SCRIPT_LABELS or (len(run) > 2 and len(set(run)) < len(run)):
+        return False
+    named = by_name and len(set(run)) == len(run) == 2 and run.islower()
+    return all(ch in ctx.bound or ch in row or (named and ch in ctx.families) for ch in run)
+
+
+#: A word of three letters or more set as text: no run of index letters.
+_TEXT_WORD_RE = re.compile(r"\\(?:text|textrm|mathrm)\s*\{\s*([A-Za-z]{3,})\s*\}")
+
+
 def _index_pieces(
-    piece: str, ctx: DocContext, row: frozenset[str] = frozenset()
+    piece: str, ctx: DocContext, row: frozenset[str] = frozenset(), *, by_name: bool = False
 ) -> list[str] | None:
     """The index expressions a script piece denotes, or ``None`` if the
-    piece is not made of index letters (a label, or something else). A run
-    of letters is one index each where every letter is bound in the document
-    or stands alone in a slot of the same row (``row``)."""
+    piece is not made of index letters (a label, or something else)."""
     q = piece.strip()
+    if _TEXT_WORD_RE.fullmatch(q):
+        return None  # a word set as text, kept as such by text_ident_script
     w = _piece_word(q)
     if w is not None and w in ctx.bound:
         return [w]
     om = _OFFSET_RE.fullmatch(q)
     if om is not None and _plain_name(om.group(1)) in ctx.bound:
         return [f"{_plain_name(om.group(1))} {om.group(2)} {om.group(3)}"]
-    if re.fullmatch(r"[A-Za-z](?:\s+[A-Za-z])+", q):
-        letters = q.split()
-        # MathML spaces the letters of a word too: m i n is the label min
-        if "".join(letters).lower() not in SCRIPT_LABELS and all(
-            ch in ctx.bound or ch in row for ch in letters
-        ):
-            return letters
-    if (
-        w is not None
-        and re.fullmatch(r"[A-Za-z]{2,}", w)
-        and w.lower() not in SCRIPT_LABELS
-        and all(ch in ctx.bound or ch in row for ch in w)
+    if re.fullmatch(r"[A-Za-z](?:\s+[A-Za-z])+", q) and _indices_of_run(
+        "".join(q.split()), ctx, row, by_name=by_name
     ):
+        return q.split()  # MathML spaces the letters of a word too: m i n is the label min
+    glued = w is not None and re.fullmatch(r"[A-Za-z]{2,}", w) is not None
+    if w is not None and glued and _indices_of_run(w, ctx, row, by_name=by_name):
         # Glued single-letter indices (x_{ij} with i and j bound): the
         # dominant hand-written spelling. A word is a label only when at
         # least one of its letters is not bound (h_{min} with i bound).
@@ -1337,6 +1362,31 @@ _CALL_ARGS_RE = re.compile(
 )
 
 
+#: ``s \left(t + 1\right)``: an index letter and a bracketed neighbour of another one
+_LETTER_OFFSET_RE = re.compile(
+    r"(?<![A-Za-z0-9_\\])([a-z]p{0,2})\s*\\left\(\s*([a-z]p{0,2})\s*([+-])\s*(\d+)\s*\\right\)"
+)
+
+
+def _bracketed_offset_repl(m: re.Match[str], ctx: DocContext) -> str:
+    """Inside a script an index letter in front of a bracketed offset is an
+    index of its own: ``x_{i s (t + 1)}`` is ``x_{i, s, t + 1}``. A letter the
+    header declares as a function of an index (``k(s + 1)``) stays a call."""
+    if not ctx.has_header or not _in_script(m):
+        return m.group(0)
+    letter, other, sign, step = m.groups()
+    row = _row_indices(m)
+    if letter in ctx.params | ctx.variables or not all(
+        x in ctx.bound or x in row for x in (letter, other)
+    ):
+        return m.group(0)
+    if re.search(rf"(?<![A-Za-z0-9_\\]){letter}\s*\\left\(\s*[a-z]p{{0,2}}\s*\\right\)", m.string):
+        return m.group(0)  # k(s) is written as well: a function of the index
+    before = m.string[m.string.rfind("{", 0, m.start()) + 1 : m.start()]
+    lead = ", " if re.search(r"[A-Za-z0-9]\s+$", before) else ""
+    return f"{lead}{letter}, {other} {sign} {step}"
+
+
 _MEMBER_BEFORE_RE = re.compile(r"\\in\s*$")
 _MEMBER_AFTER_RE = re.compile(r"\s*\\in(?![A-Za-z])")
 _TUPLES_IN_AFTER_RE = re.compile(r"(?:\s*,\s*\\left\([^()]*\\right\))+\s*\\in(?![A-Za-z])")
@@ -1428,6 +1478,14 @@ def _names_variable(summand: str, ctx: DocContext) -> bool:
     return False
 
 
+#: A sum that follows another one without anything in between.
+_NEXT_SUM_RE = re.compile(
+    r"\s*(?:\\sum\s*_\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}"
+    r"|\\underset\s*\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}\s*\{\s*\\sum\s*\})"
+    r"(?:\s*\^\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[A-Za-z0-9]))?"
+)
+
+
 def _summand_after(text: str, pos: int, lo: int, hi: int) -> tuple[str, str] | None:
     """``(binder, summand)`` of the ``\\sum_{...}`` whose subscript holds
     ``pos``, compared without whitespace; ``None`` when ``pos`` is not inside
@@ -1457,6 +1515,9 @@ def _summand_after(text: str, pos: int, lo: int, hi: int) -> tuple[str, str] | N
         if operator is None:
             return None
         i = operator.end() - 1
+    # \sum_{p \in P_{l}} \sum_{r \in R} z_{p,r}: the summand of both is z
+    while (inner := _NEXT_SUM_RE.match(text, i + 1, hi)) is not None:
+        i = inner.end() - 1
     depth, j = 0, i + 1
     while j < hi:
         ch = text[j]
@@ -1605,8 +1666,14 @@ def _restricted_set_widen_repl(m: re.Match[str], ctx: DocContext) -> str:
 def _text_ident_script_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
-    inner = _TEXT_IDENT_RE.sub(lambda mm: mm.group(1), m.group(2))
-    return m.group(1) + "{" + inner + "}"
+
+    def unwrap(mm: re.Match[str]) -> str:
+        word = mm.group(1)
+        if len(word) > 2 and word not in ctx.bound and all(ch in ctx.bound for ch in word):
+            return mm.group(0)  # \text{pri}: a word, although p, r and i are indices
+        return word
+
+    return m.group(1) + "{" + _TEXT_IDENT_RE.sub(unwrap, m.group(2)) + "}"
 
 
 def _declared_product_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -1744,6 +1811,44 @@ def _recorded_run_repl(m: re.Match[str], ctx: DocContext) -> str:
     return " ".join(pieces)
 
 
+#: A symbol with at least one script, in any order of the two kinds.
+_LABELLED_RE = re.compile(
+    r"(?<![\\A-Za-z0-9_])(\\mathit\{[^{}]*\}|[A-Za-z][A-Za-z0-9]*(?:_(?!\{)[A-Za-z0-9]+)*)"
+    r"(?=\s*[_^]\{)"
+    r"(?:\s*_" + _SCRIPT_GRP + r")?(?:\s*\^" + _SCRIPT_GRP + r")?(?:\s*_" + _SCRIPT_GRP + r")?"
+)
+
+
+def _recorded_label_repl(m: re.Match[str], ctx: DocContext) -> str:
+    """A script letter the header records as part of a symbol's name
+    (``%@ label t_a``) joins the name: ``t_{e}^{a}`` is ``t_a_{e}``, also
+    where ``a`` is an index letter of the paper."""
+    if not ctx.labels:
+        return m.group(0)
+
+    def inner(script: str) -> str:
+        return _LABELLED_RE.sub(lambda mm: _recorded_label_repl(mm, ctx), script)
+
+    name = _plain_name(m.group(1))
+    base = m.group(1)
+    scripts: list[tuple[str, str]] = []
+    for mark, group in (("_", 2), ("^", 3), ("_", 4)):
+        printed = m.group(group)
+        if printed is None:
+            continue
+        kept: list[str] = []
+        for q in _split_top_commas(printed):
+            w = _piece_word(q)
+            if w is not None and f"{name}_{w}" in ctx.labels:
+                name = base = f"{name}_{w}"
+            else:
+                kept.append(inner(q))
+        if kept:
+            scripts.append((mark, ",".join(kept)))
+    text = base + "".join(f"{mark}{{{body.strip()}}}" for mark, body in scripts)
+    return text if scripts or base == m.group(1) else _pad(m, text)
+
+
 def _bare_sub_repl(m: re.Match[str], ctx: DocContext) -> str:
     if not ctx.has_header:
         return m.group(0)
@@ -1764,19 +1869,37 @@ def _bare_sup_repl(m: re.Match[str], ctx: DocContext) -> str:
     return m.group(1) + "^{" + m.group(2) + "}"
 
 
-def _superscript_repl(m: re.Match[str], ctx: DocContext, *, want: str) -> str:
+def _superscript_repl(
+    m: re.Match[str], ctx: DocContext, *, want: str, row: frozenset[str] | None = None
+) -> str:
     if not ctx.has_header:
         return m.group(0)
-    base, sub_a, sup, sub_b = m.group(1), m.group(2), m.group(3), m.group(4)
+    row = _row_indices(m) if row is None else row
+
+    def inner(script: str | None) -> str | None:
+        """A script that holds a scripted symbol of its own: that one first."""
+        if script is None or "^" not in script:
+            return script
+        return _SUP_RULE_RE.sub(lambda mm: _superscript_repl(mm, ctx, want=want, row=row), script)
+
+    base = m.group(1)
+    sub_a, sup, sub_b = inner(m.group(2)), inner(m.group(3)) or "", inner(m.group(4))
+    unchanged = (
+        base
+        + ("" if sub_a is None else "_{" + sub_a + "}")
+        + "^{"
+        + sup
+        + "}"
+        + ("" if sub_b is None else "_{" + sub_b + "}")
+    )
     if sub_a is not None and sub_b is not None:
-        return m.group(0)  # two subscripts: not a plain scripted symbol
+        return unchanged  # two subscripts: not a plain scripted symbol
     sub = sub_a if sub_a is not None else sub_b
     pieces = _split_top_commas(sup)
-    row = _row_indices(m)
     idx = [_index_pieces(q, ctx, row) for q in pieces]
     if all(ip is not None for ip in idx):
         if want != "index":
-            return m.group(0)
+            return unchanged
         new_sub = [q.strip() for q in _split_top_commas(sub)] if sub and sub.strip() else []
         for ip in idx:
             new_sub.extend(ip or [])
@@ -1784,11 +1907,11 @@ def _superscript_repl(m: re.Match[str], ctx: DocContext, *, want: str) -> str:
     labels = [_piece_word(q) for q in pieces]
     if all(lb is not None for lb in labels):
         if want != "label":
-            return m.group(0)
+            return unchanged
         name = _plain_name(base) + "_" + "_".join(lb or "" for lb in labels)
         tail = "_{" + sub.strip() + "}" if sub and sub.strip() else ""
         return _pad(m, name + tail)
-    return m.group(0)
+    return unchanged
 
 
 def _superscript_index_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -1797,6 +1920,10 @@ def _superscript_index_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 def _superscript_label_repl(m: re.Match[str], ctx: DocContext) -> str:
     return _superscript_repl(m, ctx, want="label")
+
+
+#: ``j 1``: an index letter and a number printed side by side.
+_LETTER_DIGIT_RE = re.compile(r"([A-Za-z])\s+(\d+)")
 
 
 def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -1812,11 +1939,20 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         qs = q.strip()
         if not qs:
             return m.group(0)
-        idx = _index_pieces(qs, ctx, row)
+        idx = _index_pieces(qs, ctx, row, by_name=True)
         if idx is not None:
             # Spaced or glued bound letters (i j, ij) become one index each.
             expanded = expanded or len(idx) > 1
             keep.extend(idx if len(idx) > 1 else [qs])
+            continue
+        numbered = _LETTER_DIGIT_RE.fullmatch(qs)
+        if (
+            numbered is not None
+            and (numbered.group(1) in ctx.bound or numbered.group(1) in row)
+            and len(_split_top_commas(sub)) + 1 == len(ctx.shapes.get(bname, ()))
+        ):
+            keep.extend(numbered.groups())  # a_{j 1} of a declared a_{i, k}: train j, station 1
+            expanded = True
             continue
         w = _piece_word(qs)
         if w is None:
@@ -1987,7 +2123,8 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
     # \overset instead of the canonical \sum_{...} spelling) ----------------
     _rule(
         "underset_bigop",
-        r"\\underset\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\s*"
+        # three levels of braces: pp \in P_{f_{p}}^{seg}
+        r"\\underset\s*\{([^{}]*(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}[^{}]*)*)\}\s*"
         r"\{\s*(\\sum|\\prod|\\min|\\max|\\int|\\bigcup|\\bigcap)\s*\}",
         lambda m: m.group(2) + "_{" + m.group(1) + "}",
         "\\underset{X}{\\sum} to \\sum_{X} (canonical aggregation spelling)",
@@ -2248,6 +2385,13 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
     # when x is declared and every argument is a bound index letter. Runs
     # before paren_symbol_unwrap, which would strip a one-argument call.
     _ctx_rule(
+        "bracketed_offset",
+        _LETTER_OFFSET_RE,
+        _bracketed_offset_repl,
+        "an index letter and a bracketed offset in a script are two indices "
+        "(x_{s (t + 1)} -> x_{s, t + 1})",
+    ),
+    _ctx_rule(
         "call_args_subscript",
         _CALL_ARGS_RE,
         _call_args_repl,
@@ -2288,6 +2432,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         binder_print.SIGNED_LETTER_RE.pattern,
         binder_print.signed_letter_repl,
         "index letter with a sign in a script to a plain letter (x_{r^{+}} -> x_{r_plus})",
+    ),
+    _ctx_rule(
+        "recorded_label",
+        _LABELLED_RE,
+        _recorded_label_repl,
+        "a script letter the header records as part of a name joins it (t_{e}^{a} -> t_a_{e})",
     ),
     _ctx_rule(
         "superscript_index",
