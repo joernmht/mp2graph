@@ -1064,7 +1064,7 @@ def _implicit_quantifier_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 def _names_an_element(letter: str, ctx: DocContext) -> bool:
     """Whether a capital or a word in a slot stands for one element or is part
-    of a name (``a_{1, R}``, the last station; ``N^{T}``, through trains;
+    of a name (``a_{1, L}``, the last station; ``N^{T}``, through trains;
     ``t_{bus, i}``; ``n2_S``, the element 2 S): neither the header nor a binder of
     the document states it as an index. Greek letters and their primes are no
     words."""
@@ -1414,7 +1414,7 @@ _CALL_ARGS_RE = re.compile(
 )
 
 
-#: ``s \left(t + 1\right)``: an index letter and a bracketed neighbour of another one
+#: ``m \left(d + 1\right)``: an index letter and a bracketed neighbour of another one
 _LETTER_OFFSET_RE = re.compile(
     r"(?<![A-Za-z0-9_\\])([a-z]p{0,2})\s*\\left\(\s*([a-z]p{0,2})\s*([+-])\s*(\d+)\s*\\right\)"
 )
@@ -1422,7 +1422,7 @@ _LETTER_OFFSET_RE = re.compile(
 
 def _bracketed_offset_repl(m: re.Match[str], ctx: DocContext) -> str:
     """Inside a script an index letter in front of a bracketed offset is an
-    index of its own: ``x_{i s (t + 1)}`` is ``x_{i, s, t + 1}``. A letter the
+    index of its own: ``y_{j m (d + 1)}`` is ``y_{j, m, d + 1}``. A letter the
     header declares as a function of an index (``k(s + 1)``) stays a call."""
     if not ctx.has_header or not _in_script(m):
         return m.group(0)
@@ -1873,8 +1873,8 @@ _LABELLED_RE = re.compile(
 
 def _recorded_label_repl(m: re.Match[str], ctx: DocContext) -> str:
     """A script letter the header records as part of a symbol's name
-    (``%@ label t_a``, ``%@ label t^a``) joins the name: ``t_{e}^{a}`` is
-    ``t_a_{e}``, also where ``a`` is an index letter of the paper."""
+    (``%@ label t_a``, ``%@ label t^a``) joins the name: ``t_{v}^{a}`` is
+    ``t_a_{v}``, also where ``a`` is an index letter of the paper."""
     if not ctx.labels:
         return m.group(0)
 
@@ -1977,13 +1977,13 @@ def _superscript_label_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 #: ``j 1``: an index letter and a number printed side by side.
 _LETTER_DIGIT_RE = re.compile(r"([A-Za-z])\s+(\d+)")
-#: ``\forall f , r``: the letters behind a quantifier, up to its first set.
+#: ``\forall m , n``: the letters behind a quantifier, up to its first set.
 _QUANTIFIED_RE = re.compile(r"\\forall(?![A-Za-z])\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)")
 
 
 def numbered_index(piece: str, row: str) -> bool:
     r"""Whether a run of letters and numbers (``q 2``, ``r 1 f``) holds the index
-    letters of its row. As a label (``c_q2``) it would hide the index."""
+    letters of its row. As a label (``b_m2``) it would hide the index."""
     parts = piece.split()
     letters = [x for x in parts if not x.isdigit()]
     if len(parts) < 2 or len(letters) == len(parts) or not letters:
@@ -2028,7 +2028,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
             number = "".join(re.findall(r"\d+", qs))
             if f"{bname}_{number}" in ctx.params | ctx.variables:
                 keep.extend(x for x in qs.split() if not x.isdigit())
-                labels.append(number)  # c_{q 2} next to a declared c_2: the second cost of q
+                labels.append(number)  # b_{m 2} next to a declared b_2: the second cost of m
                 continue
             w = None
         if w is None:
@@ -2135,7 +2135,7 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         "letter_set",
         binder_print.LETTER_SET_RE.pattern,
         binder_print.letter_set_repl,
-        "letters written as a set ({i, j} \\subseteq J) to a membership of each",
+        "letters written as a set ({m, n} \\subseteq B) to a membership of each",
     ),
     _rule(
         "forall_words",
@@ -2523,7 +2523,7 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         "recorded_label",
         _LABELLED_RE,
         _recorded_label_repl,
-        "a script letter the header records as part of a name joins it (t_{e}^{a} -> t_a_{e})",
+        "a script letter the header records as part of a name joins it (t_{v}^{a} -> t_a_{v})",
     ),
     _ctx_rule(
         "superscript_index",

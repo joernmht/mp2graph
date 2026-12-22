@@ -1461,14 +1461,37 @@ class _Reader:
         # The body is read first so the binder letters can take their family
         # from the declared shapes of the symbols they index.
         known = self.around
+        own = _membership_letters(binder, ranges=True)
         self.around = known | _membership_letters(binder)
         body = self.term()
+        while sign := self.goes_on(own - known):
+            # \sum_{i} T_{i} z_{i} + x_{i}: nothing else binds the i of x_{i}
+            self.take()
+            body = [*body, *(_scale(m, Fraction(sign)) for m in self.term())]
         self.around = known
         if _NAMED_PAIR_RE.search(binder) and all(m.pw is None for m in body):
             # \sum_{a = (i, j) \in A} w_{a} (p_{j} - p_{i}): each term is summed
             # over a and the members of the pair that it names itself
             return [out for m in body for out in self.summed([m], binder, upper)]
         return self.summed(body, binder, upper)
+
+    def goes_on(self, letters: set[str]) -> int:
+        """The sign of the next summand if it belongs to the sum that is read at
+        the moment (else 0): it holds no sum, and it is indexed by every letter
+        of this one although the row does not quantify them."""
+        t = self.peek()
+        if t is None or t.kind != "op" or t.val not in "+-" or not letters or letters & self.outer:
+            return 0
+        toks = self.toks[self.i + 1 :]
+        ends = [
+            k
+            for k, (x, depth) in enumerate(zip(toks, _depths(toks), strict=True))
+            if not depth and x.kind == "op" and x.val in "+-"
+        ]
+        summand = toks[: ends[0]] if ends else toks
+        if any(x.kind == "cmd" and x.val in (r"\sum", r"\underset") for x in summand):
+            return 0
+        return (-1 if t.val == "-" else 1) if letters <= _script_letters(summand) else 0
 
     def summed(self, body: list[_Mono], binder: str, upper: str | None) -> list[_Mono]:
         """The terms of ``body`` under the sum that ``binder`` prints."""
@@ -1751,7 +1774,7 @@ def _sub_pieces(inner: str) -> list[str]:
     (``q_{i, t(\\delta)}``) is spelled like the subscripted form
     ``t_{\\delta}``; identifiers separated by spaces are separate indices
     (the MathML-derived spelling of ``x_{ij}``). A number and a capital between
-    two commas are one element, ``d_{k, 2 S}`` the last station of a line that
+    two commas are one element, ``d_{k, 2 N}`` the last station of a line that
     runs over ``S`` stations in each direction.
     """
     out: list[str] = []
@@ -2302,7 +2325,7 @@ def _is_or(t: _Tok) -> bool:
 
 
 def _split_memberships(cl: list[_Tok]) -> list[list[_Tok]]:
-    r"""The clauses of a run that states several: ``k \in K j \in V_{k}`` was
+    r"""The clauses of a run that states several: ``m \in M n \in B_{m}`` was
     printed without the comma, and ``(n \in A, m \in B)`` puts brackets around
     its memberships. Any other clause as it is."""
     depths = _depths(cl)
@@ -2332,7 +2355,7 @@ def _split_memberships(cl: list[_Tok]) -> list[list[_Tok]]:
             out.append(part)
         elif not after or [t.val for t in part[:-1]] != [t.val for t in after[: len(part) - 1]]:
             return [cl]
-        # else "i \in i \in I": printed twice, the first time without its set
+        # else "m \in m \in M": printed twice, the first time without its set
     return out
 
 
@@ -2604,7 +2627,7 @@ def _sum_restrictions(
                 out.append((letter, r"\geq", low.group(1)))
             elif low.group(2) == "+":
                 out.append((letter, ">", low.group(1)))
-        del clauses[at]  # "j = 1 , j \neq i": what stands next to the range
+        del clauses[at]  # "m = 1 , m \neq n": what stands next to the range
     members = _membership_letters(binder, ranges=True)
     for clause in clauses:
         chain = _BINDER_CHAIN_RE.match(clause)
@@ -3207,6 +3230,9 @@ def _clauses(
                 bind(mid[0].val, None, exact=False)
                 widened = True
                 continue
+        if all(_is_dots(t) for t in cl) and not range_open and pairs:
+            # numbered letters are written out before (i_{1}, \ldots, i_{4})
+            raise _Refuse("dots between letters that are not counted")
         # dots or numbers continuing a range: "2, \ldots, n"
         if all(_is_dots(t) or t.kind in ("num",) for t in cl):
             widened = True

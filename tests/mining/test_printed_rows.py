@@ -634,9 +634,9 @@ _READ = [
         id="the_bound_of_an_inner_sum",
     ),
     pytest.param(
-        r"g_{\mathit{van} , o_{j}} \leq 1",
+        r"g_{\mathit{bus} , o_{j}} \leq 1",
         (),
-        r"g_{\mathit{van} , o_{j}} \leq 1 \qquad \forall j \in \mathcal{J}",
+        r"g_{\mathit{bus} , o_{j}} \leq 1 \qquad \forall j \in \mathcal{J}",
         "as printed",
         id="a_word_names_one_element",
     ),
@@ -851,10 +851,51 @@ _READ = [
         "exact",
         id="a_strict_relation_that_ends_the_sentence",
     ),
+    # What a sum covers, and which letters a list names (point 38)
+    pytest.param(
+        r"y_{i} = \sum_{j \in J} d_{i , j} x_{i , j} - u_{j} + H , \forall i \in I",
+        (),
+        r"y_{i} = \sum_{j \in \mathcal{J}} d_{i,j} \cdot x_{i,j} - \sum_{j \in \mathcal{J}} u_{j}"
+        r" + H \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_summand_that_only_the_sum_can_index",
+    ),
+    pytest.param(
+        r"\sum_{k \in I} g_{i , k} + y_{k} \leq H , \forall i , k \in I",
+        (),
+        r"\sum_{kp \in \mathcal{I}} g_{i,kp} + y_{k} \le H \qquad \forall i \in \mathcal{I},\;"
+        r" \forall k \in \mathcal{I}",
+        "exact",
+        id="a_summand_that_the_row_quantifies",
+    ),
+    pytest.param(
+        r"\sum_{i_{1} , \ldots , i_{3}} q_{i_{1} , i_{2} , i_{3}} = 1",
+        ("var q shape=I,I,I domain=binary role=primary drole=- lo=- hi=- :: q",),
+        r"\sum_{i_1 \in \mathcal{I}, i_2 \in \mathcal{I}, i_3 \in \mathcal{I}} q_{i_1 , i_2 , i_3} = 1",
+        "as printed",
+        id="a_counted_list_of_letters",
+    ),
+    pytest.param(
+        r"\sum_{i_1,\ldots,i_3} q_{i_1,i_2,i_3} = 1",
+        ("var q shape=I,I,I domain=binary role=primary drole=- lo=- hi=- :: q",),
+        r"\sum_{i_1 \in \mathcal{I}, i_2 \in \mathcal{I}, i_3 \in \mathcal{I}} q_{i_1,i_2,i_3} = 1",
+        "as printed",
+        id="a_counted_list_without_braces",
+    ),
+    pytest.param(
+        r"g_{i_{1} , i_{1}^{'}} \leq 1 , \forall i_{1} , i_{1}^{'} \in I",
+        (),
+        r"g_{i_1,ip_1} \le 1 \qquad \forall i_1 \in \mathcal{I},\; \forall ip_1 \in \mathcal{I}",
+        "exact",
+        id="a_numbered_letter_with_a_prime",
+    ),
 ]
 
 _REFUSED = [
     pytest.param(r"y_{i} \leq H \left(i , n\right)", (), id="a_group_that_is_no_list_of_ranges"),
+    pytest.param(
+        r"\sum_{i , \ldots , k \in I} g_{i , k} = 1", (), id="dots_between_letters_without_numbers"
+    ),
     pytest.param(
         r"c_{i} \left(y_{i}\right) \leq M , \forall i \in I", (), id="a_function_of_a_decision"
     ),

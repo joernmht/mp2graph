@@ -30,9 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   one of two nested sums and the upper limit of the inner one are no longer
   dropped; a letter that an equation in the
   binder fixes is not summed over its whole family. A capital in the place of an
-  index (`a_{1, R}`, the last station) names one element: the row is not stated
+  index (`a_{1, L}`, the last station) names one element: the row is not stated
   for every element of the family any more, unless the header or a binder makes
-  the capital an index letter; the same holds for a word (`q_{\mathit{van}, i}`)
+  the capital an index letter; the same holds for a word (`q_{\mathit{bus}, i}`)
   and for a multiple of a capital (`x_{k, 2 N}`). In the rows of cycles and cliques
   (`\sum_{a \in C} x_{a} \leq 1` for all `C`) the sum runs over the arcs, with a
   0/1 factor for the ones in `C`, not over the family of the cliques. The indices
@@ -41,7 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   opens a tail is no longer lost. Letters listed in front of one set (`i, j \in O`)
   all range over it where the row shows that they are alike. `mod` is no factor,
   a set that depends on a decision is refused, and a number next to an index
-  (`c_{q 2}`) does not hide the index.
+  (`b_{m 2}`) does not hide the index. A summand behind a sum that only the sum
+  can index (`\sum_{i} a_{i} x_{i} + y_{i}`) belongs to it, and a counted list
+  (`\sum_{i_{1}, \ldots, i_{4}}`) binds all of its letters.
 - A sum over a restricted set keeps the restriction also where its variable has
   a coefficient over the same family twice: the product names the indices
   (`\sum_{(i, j) \in A} c_{ij} x_{ij}` with `in_A_ij_x_c_ij`).

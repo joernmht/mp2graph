@@ -617,7 +617,7 @@ ratio parameter", "bind each index over its own family").
     - A set under the name of another family (`\sum_{a \in C^{+}}`, the arcs of
       a cycle) holds elements of the family its letter is stated over.
 
-35. **A capital in the place of an index names one element** (`a_{1, R}`, the
+35. **A capital in the place of an index names one element** (`a_{1, L}`, the
     last station; `x_{i, D}`, the depot) unless the header or a binder of the
     document states it as an index letter (`q_{C}` for a cycle `C`). Before, a
     row without quantifiers was stated for every element of the family.
@@ -657,31 +657,31 @@ ratio parameter", "bind each index over its own family").
       word (`\sum_{o, d} q_{od}`) it stays a pair of indices.
     - What stands in the place of an index and is bound nowhere names one
       element: a capital (point 35), a word of three or more small letters
-      (`q_{\mathit{van}, i}`; Greek names are letters) and a multiple of a
+      (`q_{\mathit{bus}, i}`; Greek names are letters) and a multiple of a
       capital (`x_{k, 2 N}`, the last of `2N` places). The row used to be stated
       for every element of the family. A multiple of a small letter
       (`x_{2 i}`) is refused.
     - A word that opens a clause of a tail (`for i \in I`, `for all`, `each`)
       is no index, and a name with a label in front of the first letter of a
-      tail (`l_{ij} w_{\max}, i, j \in S`) is a factor of the algebra, not a
+      tail (`b_{ij} w_{\max}, i, j \in S`) is a factor of the algebra, not a
       member of the list.
     - In a row without a tail only the letters that index its symbols are in
       scope for a 0/1 factor. A letter that nothing but the binder of a sum names
-      (`c \in C_{k}` in an objective that has no `k` elsewhere) has no value there:
+      (`g \in G_{k}` in an objective that has no `k` elsewhere) has no value there:
       the factor would hold a free index, the row is read as printed instead.
     - Letters listed in front of one set are all elements of it where the row
       uses them in the same place of one symbol (`a_{i, k} \leq a_{j, k}`,
       `i, j \in O`) or where one is the primed or accented version of the
       other (`k, \bar{k} \in E`). The comma may also end another quantifier
-      (`\forall t, s \in S`: every period, every station), so without such
+      (`\forall d, m \in M`: every day, every machine), so without such
       evidence only the letter in front of the sign takes the set. A letter that
       the set itself names (`i, j \in N_{i}`) is no element of it. A set of pairs
       printed without its brackets (`u, v \in A`) looks the same to a reader of
       one row; the rule fires on it only if the row also swaps the two letters.
-    - A number next to an index letter (`c_{q 2}`, the second cost of `q`) is the
-      element 2 where the shape has a place for it and the label of `c_2` where
-      the header declares that name. It used to become the label `c_q2`, which
-      hides the index and states the row once for all `q`.
+    - A number next to an index letter (`b_{m 2}`, the second cost of `m`) is the
+      element 2 where the shape has a place for it and the label of `b_2` where
+      the header declares that name. It used to become the label `b_m2`, which
+      hides the index and states the row once for all `m`.
     - `mod` is an operation, no factor. A set or a range whose bounds or
       condition hold a decision (`t \in [y_{i}, y_{i} + n)`) is refused.
     - A relation between two index letters is kept behind the word "and", at the
@@ -692,8 +692,26 @@ ratio parameter", "bind each index over its own family").
       under one set do not become one parameter. Before, such a sum lost its
       restriction: the costs of the arcs in an objective were summed over every
       pair of nodes, on record.
+    - A summand behind a sum belongs to it when it carries every letter of the
+      sum, holds no sum itself and the row does not quantify those letters
+      (`\sum_{i} T_{i} z_{i} + x_{i}`): nothing else says what `i` is. It used
+      to stay outside, its letter bound by nothing.
+    - Numbered letters with dots between them are written out
+      (`\sum_{i_{1}, \ldots, i_{4}}` sums over four letters; the first and the
+      last were bound). Dots between letters that carry no numbers are refused.
+    - A primed letter may carry a number (`n_{1}, n_{1}^{'}`). The quantifier
+      and the index used to spell it in two ways, so it was bound by nothing.
 
-@@MEASURED@@
+**Measured on the lab corpus (2026-12-22).** With points 24 to 31 frozen
+(`rewrite-2026.12.5`) and the lab's declaration rules, 3,485 of 6,284 candidate
+rows are canonical (55.5 %), against 2,925 (46.5 %) with `rewrite-2026.12.4`. The
+papers were split into two halves before the rules were written (lab ADR-0036):
+the half they were written on gained 10.0 points, the half that was only counted
+7.8. Points 32 to 38 correct readings that samples of accepted rows, read
+against their print, showed to be wrong. With them 3,550 rows are canonical
+(56.5 %; 3,484 without the rows that need a linearized product). In the last
+sample, drawn before the last four corrections, 7 of 150 rows state something
+else than their print (95 % interval 2 to 9 %).
 
 ## Consequences
 

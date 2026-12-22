@@ -4,7 +4,7 @@ The structural reader (:mod:`row_canon`) reads a binder or a tail clause by
 clause: a membership ``i \in I``, a relation between two letters, a range.
 Papers print the same clauses in more ways than that: "for all" in words, two
 stacked lines under a sum, set braces around a binder, an arc ``u \to v \in A``
-for a pair, ``k < s \in S`` for a pair in order, an interval for a range, an
+for a pair, ``m < n \in N`` for a pair in order, an interval for a range, an
 index letter that carries a number (``r_{1}``). Every function here is the
 replacement of one rewrite rule and returns the reader's spelling of the same
 clause. None of them drops or adds a statement; what the model has no field
@@ -98,7 +98,7 @@ _ONE_NAME = rf"{_WRAPPED}{_SCRIPTS}"
 
 _BRACE_L = r"(?:\\left\s*)?\\\{"
 _BRACE_R = r"(?:\\right\s*)?\\\}"
-#: ``\{i , j\} \subseteq J`` and ``\{i , j\} \in Q``: letters between braces.
+#: ``\{m , n\} \subseteq B`` and ``\{m , n\} \in Q``: letters between braces.
 LETTER_SET_RE: Final = re.compile(
     rf"{_BRACE_L}\s*({_MEMBER}(?:\s*,\s*{_MEMBER})+)\s*{_BRACE_R}\s*"
     r"(\\subseteq|\\subset|\\in)(?![A-Za-z])"
@@ -110,7 +110,7 @@ LETTER_SET_RE: Final = re.compile(
 def letter_set_repl(m: re.Match[str]) -> str:
     r"""A set of letters inside a family is a letter each, and the letters name
     different elements: ``i , j \in J , i \neq j``. A set of letters that is
-    itself an element (``\{i , j\} \in Q``) is the pair ``\left(i , j\right)``."""
+    itself an element (``\{m , n\} \in Q``) is the pair ``\left(m , n\right)``."""
     family = m.group(3) or ""
     if m.group(2) == r"\in":
         return rf"\left({m.group(1)}\right) \in{family}"
@@ -341,8 +341,8 @@ def with_listed_letters(row: str) -> str:
     letter next to its own primed or accented version (``k , \bar{k} \in E``).
 
     A comma in front of a set is either a list (both letters are elements) or
-    the end of another quantifier (``\forall t, s \in S``: every period, every
-    station). Letters that fill one place range over one set, so it is a list;
+    the end of another quantifier (``\forall d, m \in M``: every day, every
+    machine). Letters that fill one place range over one set, so it is a list;
     without such a place nothing is decided here. A letter the set itself names
     (``i, j \in N_{i}``) is no element of it."""
     out: list[str] = []
@@ -410,7 +410,7 @@ TUPLE_SEMICOLON_RE: Final = re.compile(
 # --- relations and intervals -------------------------------------------------
 
 _LESS: Final = r"(?:<|>|\\(?:leq?|geq?|leqslant|geqslant|prec|succ|neq?)(?![A-Za-z]))"
-#: ``k < s \in S``: two letters of one set, in order
+#: ``m < n \in N``: two letters of one set, in order
 CHAIN_RE: Final = re.compile(
     rf"(?<![A-Za-z0-9_}}\\+-])(?<![+-]\s)({_TOK})\s*({_LESS})\s*({_TOK})\s*(?=\\in(?![A-Za-z]))"
 )
@@ -467,7 +467,8 @@ SCRIPT_GAP_RE: Final = re.compile(r"(?<=[A-Za-z0-9}])[ \t]+(?=[_^]\{)")
 
 # --- index letters that carry a number or a letter of their own ---------------
 
-_INDEXED: Final = r"(?<![A-Za-z0-9_\\])([A-Za-z])_\{\s*([A-Za-z]|\d{1,2})\s*\}(?!\s*[\^_(])"
+#: (a primed letter is written with a p: ``n_{1}'`` is ``np_{1}`` here)
+_INDEXED: Final = r"(?<![A-Za-z0-9_\\])([A-Za-z]p{0,3})_\{\s*([A-Za-z]|\d{1,2})\s*\}(?!\s*[\^_(])"
 _INDEXED_RE: Final = re.compile(_INDEXED)
 _ITEM: Final = rf"(?:{_TOK}(?:_\{{[^{{}}]*\}})?)"
 _SUBJECT_RES: Final = (
@@ -504,8 +505,25 @@ def indexed_letters(row: str, symbols: Collection[str]) -> dict[str, str]:
     return out
 
 
+#: ``i_{1} , \ldots , i_{4}``: numbered letters, the first and the last printed
+_COUNTED_RE: Final = re.compile(
+    r"(?<![A-Za-z0-9_\\])([A-Za-z]p{0,3})_(\d{1,2}|\{\s*\d{1,2}\s*\})\s*,\s*"
+    rf"{_DOTS_RE.pattern}\s*,\s*\1_(\d{{1,2}}(?!\d)|\{{\s*\d{{1,2}}\s*\}})"
+)
+
+
 def with_indexed_letters(row: str, symbols: Collection[str]) -> str:
-    """``row`` with the letters of :func:`indexed_letters` as plain names."""
+    """``row`` with the letters of :func:`indexed_letters` as plain names, and
+    a counted list of them written out."""
+
+    def written_out(m: re.Match[str]) -> str:
+        first, last = (int(m.group(k).strip("{} ")) for k in (2, 3))
+        counted = range(first, last + 1)
+        if m.group(1) in symbols or not counted:
+            return m.group(0)
+        return " , ".join(f"{m.group(1)}_{{{k}}}" for k in counted)
+
+    row = _COUNTED_RE.sub(written_out, row)
     names = indexed_letters(row, symbols)
     if not names:
         return row
