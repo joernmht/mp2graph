@@ -66,7 +66,9 @@ translated rows in a dozen papers hold a sum of this kind.
    the sum does not run over it and the restriction goes with it. The
    canonical model has no shadowing (a binding that carries the name of a
    quantified index is that index), so validation refuses a restriction on a
-   quantified index by name.
+   quantified index by name. A relation printed next to a range (`k = 1, k
+   \neq i`) and one behind a "such that" (`k \in S : k > i`) restrict the sum
+   in the same way (`rewrite-2026.12.5`, ADR-0018 point 29).
 
 ## Consequences
 

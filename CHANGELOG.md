@@ -16,6 +16,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   missing (nothing written); `--debug` shows the traceback. **`solve` now exits
   1 when no solution was found** (it exited 0 on an infeasible model).
   New `--version`; `convert` routes through `mp2graph.formats` (ADR-0012).
+- **Readings that were wrong are refused or corrected** (rule set
+  `rewrite-2026.12.5`, ADR-0018 points 24 to 31). A function of one symbol
+  (`f(x)`), a function word (`sgn`), a number in brackets behind a symbol
+  (`x_{i}(1)`: the element 1 where the shape has a place for it), two
+  relations separated by a comma, `= 0 or 1`, and a number next to a symbol
+  without an operator are no products or sums any more. The validator refuses
+  an index that is a decision (`y_{x_{i}}` with a variable `x`). A set that
+  depends on an index (`k \in \Phi_{i}`) is read over the family its letter is
+  stated over; two sets of one letter (arcs in, arcs out) stay apart.
+- Case distinctions whose branches hold variables are read (before, only
+  distinctions of constants): each branch is multiplied with a derived 0/1
+  parameter.
+- The header and the tokens of a body are read once per document: with 20 more
+  rules, normalizing documents of 37 to 98 rows takes a fifth less time.
+
+### Added
+
+- **Products with a binary variable are linearized** (ADR-0018 point 24). `x y`
+  with `x` binary becomes the derived variable `prod_x_x_y` and the rows that
+  define it (tags `_prod1`, `_prod2`, ...); the bound of a continuous factor is
+  the derived big-M parameter `bound_y`. Rows with these tags are not in the
+  source: a caller that counts rows counts the printed ones.
+- **A condition behind the "such that" of a sum over variables is kept as a 0/1
+  factor** (point 29), as are several restrictions of one sum and a range with
+  a condition.
+- **`%@ run <name>` in a header** (point 25): a run of letters the paper uses as
+  one symbol (`t d_{i}`) is joined wherever it is printed letter by letter.
+- **19 rules for printed forms** (point 27, module
+  `mp2graph.mining.ingest.binder_print`): dots, ranges, quantifiers in words or
+  parentheses, primes and scripts set apart, binders on two lines, tuples over
+  a power or with an arrow, letters written as a set, intervals.
+- Rounding, extrema and absolute values of data are one derived parameter
+  (point 30); factors above and below a fraction bar cancel.
 
 ## [0.7.0] - 2026-12-10
 

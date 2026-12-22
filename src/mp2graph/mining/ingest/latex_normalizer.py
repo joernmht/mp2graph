@@ -674,18 +674,14 @@ def _row_indices(m: re.Match[str]) -> frozenset[str]:
 
 
 def _index_pieces(
-    piece: str, ctx: DocContext, row: frozenset[str] = frozenset(), base: str = ""
+    piece: str, ctx: DocContext, row: frozenset[str] = frozenset()
 ) -> list[str] | None:
     """The index expressions a script piece denotes, or ``None`` if the
     piece is not made of index letters (a label, or something else). A run
     of letters is one index each where every letter is bound in the document
-    or stands alone in a slot of the same row (``row``), unless the header
-    declares the symbol ``base`` with that label as a scalar (``H_it``)."""
+    or stands alone in a slot of the same row (``row``)."""
     q = piece.strip()
     w = _piece_word(q)
-    labelled = f"{base}_{w}"
-    if w and len(w) > 1 and labelled in ctx.params | ctx.variables and labelled not in ctx.shaped:
-        return None
     if w is not None and w in ctx.bound:
         return [w]
     om = _OFFSET_RE.fullmatch(q)
@@ -1546,7 +1542,8 @@ def _home_set(m: re.Match[str], ctx: DocContext, lo: int, hi: int) -> str:
     front of it if the letter takes only slots of that family in the row
     (``a' \in \Phi_{a}``: neighbours of ``a``, a part of ``A``). The set of
     the letter's own name (``s \in S_{a}``) is a family by itself, and two sets
-    of one letter (arcs into a node, arcs out of it) stay apart."""
+    over which one summand is summed (arcs into a node, arcs out of it) stay
+    apart."""
     lead = _LEADING_LETTER_RE.search(m.string, lo, m.start())
     if lead is None or not m.group(3).lstrip().startswith(("_", "^", r"\left(")):
         return m.group(2)
@@ -1555,9 +1552,9 @@ def _home_set(m: re.Match[str], ctx: DocContext, lo: int, hi: int) -> str:
     base = _set_name(m.group(2))
     if home is None or base in (home, letter.rstrip("p").upper()):
         return m.group(2)
-    for o in _RESTRICTED_SET_RE.finditer(m.string, lo, hi):
-        other = _LEADING_LETTER_RE.search(m.string, lo, o.start())
-        if other and _plain_name(other.group(1)) == letter and _set_name(o.group(2)) != base:
+    mine = _summand_after(m.string, m.start(), lo, hi)
+    for o in _RESTRICTED_SET_RE.finditer(m.string, lo, hi) if mine is not None else ():
+        if _set_name(o.group(2)) != base and _summand_after(m.string, o.start(), lo, hi) == mine:
             return m.group(2)
     slots: set[str] = set()
     for sm in _SYMBOL_SUB_RE.finditer(m.string, lo, hi):
@@ -1776,7 +1773,7 @@ def _superscript_repl(m: re.Match[str], ctx: DocContext, *, want: str) -> str:
     sub = sub_a if sub_a is not None else sub_b
     pieces = _split_top_commas(sup)
     row = _row_indices(m)
-    idx = [_index_pieces(q, ctx, row, _plain_name(base)) for q in pieces]
+    idx = [_index_pieces(q, ctx, row) for q in pieces]
     if all(ip is not None for ip in idx):
         if want != "index":
             return m.group(0)
@@ -1815,7 +1812,7 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
         qs = q.strip()
         if not qs:
             return m.group(0)
-        idx = _index_pieces(qs, ctx, row, bname)
+        idx = _index_pieces(qs, ctx, row)
         if idx is not None:
             # Spaced or glued bound letters (i j, ij) become one index each.
             expanded = expanded or len(idx) > 1

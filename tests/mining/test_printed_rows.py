@@ -525,9 +525,25 @@ def test_letters_the_row_uses_alone_are_a_pair_of_indices(pair: str) -> None:
     assert "x_{i, j}" in _unstated(rf"y_{{i}} - u_{{j}} \leq H {pair}")
 
 
-def test_two_letters_are_a_label_where_the_row_or_the_header_says_so() -> None:
+def test_two_letters_are_a_label_where_one_is_no_index_of_the_row() -> None:
     label = "param H_ij shape=- kind=scalar domain=- :: H"
-    # j is nowhere an index of its own
     assert "H_ij" in _unstated(r"y_{i} \leq H_{\mathit{ij}}", label)
-    # both are, and the header declares the labelled symbol
-    assert "H_ij" in _unstated(r"y_{i} - u_{j} \leq H_{\mathit{ij}}", label)
+
+
+def test_a_direction_is_a_label_where_its_letters_are_indices() -> None:
+    letters = "".join(f"%@ letter {x} over=F :: {x}\n" for x in ("d", "n", "u", "p"))
+    doc = (
+        "%@ meta id=t family=lp schema=0.1.0\n%@ name :: directions\n"
+        "%@ index F ordered=0 cyclic=0 :: F\n"
+        + letters
+        + "%@ param H_dn shape=- kind=scalar domain=- :: H\n"
+        "%@ param H_up shape=- kind=scalar domain=- :: H\n"
+        "%@ var z shape=- domain=continuous role=primary drole=- lo=- hi=- :: z\n"
+        "%@ obj sense=min name=objective combination=sum :: o\n\\begin{align}\n"
+        + _OBJ
+        + "\n  & z \\leq H^{\\mathit{dn}} + H^{u p} \\tag{r} \\\\\n\\end{align}\n"
+    )
+    result = ingest_latex(doc, source="t.tex")
+    assert result.ok, result.failures
+    refs = {t.ref for c in result.formulation.constraints for t in (*c.lhs, *c.rhs)}
+    assert refs == {"z", "H_dn", "H_up"}

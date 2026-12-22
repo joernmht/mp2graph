@@ -121,6 +121,7 @@ SCRIPT_LABELS: Final = frozenset(
         "disruption",
         "dist",
         "distance",
+        "dn",
         "down",
         "driver",
         "dual",
@@ -233,6 +234,7 @@ SCRIPT_LABELS: Final = frozenset(
         "train",
         "turn",
         "unit",
+        "up",
         "upper",
         "var",
         "variable",
@@ -2748,10 +2750,12 @@ def _clauses(
                 and rhs[fam[1]].val in ("_", "^", "(")
             ):
                 # a' \in \Phi_{a}: a set that depends on an index is a part of
-                # the family its letter indexes, whatever its name
+                # the family its letter indexes, whatever its name; the set of
+                # the letter's own name (s \in S_{a}) is a family by itself
                 slots = {f for x in letters for f in rd.usage.get(x, ())}
                 homes = {ctx.stated_family.get(x) for x in letters}
-                if len(slots) == 1 and slots == homes and slots != {family}:
+                own_names = {x.rstrip("p").upper() for x in letters}
+                if len(slots) == 1 and slots == homes and family not in own_names | slots:
                     (family,) = slots
                     exact = False
             if cut is not None and cl[0].start > toks[cut].start and named is None:

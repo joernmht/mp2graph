@@ -119,7 +119,8 @@ ratio parameter", "bind each index over its own family").
    balance `= 1 if i = o, -1 if i = d, 0 otherwise`). A branch that holds a
    variable is a second constraint under another condition, and a condition
    in words (`0 if activity a is maintained`) defines what a variable means:
-   both are left to the parser, which refuses them.
+   both are left to the parser, which refuses them. (Since point 30 a
+   branch that holds a variable is read with a 0/1 factor.)
 
 12. **A family and a symbol may share a name.** Papers write the periods
    `\mathcal{T}` and the horizon `T`, the time index `t` and the times
@@ -347,7 +348,8 @@ ratio parameter", "bind each index over its own family").
       therefore reads exactly as before, and its provenance is unchanged. On
       a narrowed row `restricted_set_widen` is still recorded; the derived
       parameter (`:: derived: 1 where ...`) says the widening was undone. A
-      "such that" binder (`f : g \in A_{f}`) is read as before.
+      "such that" binder (`f : g \in A_{f}`) is read as before (point 29
+      extends the rule to it).
     - *When there is no factor.* A sum over data only (a cardinality written
       as a sum), a range or an enumerated set, and every restriction whose
       factor would state something else than the print. The reading of every
@@ -358,7 +360,8 @@ ratio parameter", "bind each index over its own family").
       - an intersection with a whole family (`G \cap G_{h}`): an operand was
         widened before the reader saw it, so the printed set is not known;
       - a base family other than the one the variable's slot declares
-        (`\sum_{g \in K_{h}} u_{g}` with `u` over `G`);
+        (`\sum_{g \in K_{h}} u_{g}` with `u` over `G`; since point 29 only
+        where the header does not state that `g` ranges over `G`);
       - a set name that has swallowed a letter of the row (`S_l` under
         `\forall l`);
       - a factor that, re-indexed at its variable (the coefficient rule of
@@ -426,9 +429,153 @@ ratio parameter", "bind each index over its own family").
       three rows that now disagree keep a printed subset the model widened.
       Point 23 alone: 70 of 123 and 67 of 113.
 
+24. **A product with a binary variable is a variable**
+    (`rewrite-2026.12.5`). Point 7 rewrites a piecewise term where that is
+    exact. A product `x_{i} y_{i}` with `x` binary is of the same kind: it is
+    linear in one more variable, `p = x y`, and the rows that say so are exact.
+
+    - *The rows.* For a binary `y`: `p \le x`, `p \le y`, `p \ge x + y - 1`.
+      For any other `y`, bounded by `U` in absolute value: `-U x \le p \le
+      U x` and `y - U (1 - x) \le p \le y + U (1 - x)` (with `y \ge 0` the
+      lower two are `p \ge 0` and `p \le y`). `p` is a derived variable
+      `prod_x_x_y` over the letters of both factors, `U` a derived big-M
+      parameter `bound_y`; the defining rows (tags `_prod1`, `_prod2`, ...)
+      follow the row that introduces `p`. `x x` is `x`. The same product in
+      another row is the same variable, defined once.
+    - *Refused.* A product without a binary factor; a factor written with
+      another number of indices than it is declared with (`t a_{i}` for a
+      symbol `ta`); one letter over two families.
+    - *Counted by the caller.* The defining rows are not printed. They carry
+      tags of their own, so that a caller counts printed rows only.
+    - *Off with `redeclare=False`*, for the reason of point 21.
+
+25. **A name the header records as a run is one name** (`recorded_run`).
+    Papers write `t d_{i}` or `T C` for one symbol and the extraction keeps
+    the letters apart. The rows cannot tell a run from a product; the paper
+    can (its notation table, the sentence that defines the symbol). A line
+    `%@ run td` in the header states it, and the rule joins the letters
+    wherever they are printed one by one, in scripts too. The same holds for
+    an element named by the small letters of its set (`b s \in B S`): one
+    index letter, no pair of indices.
+
+26. **A symbol in front of a bracket is called, not multiplied.** `f
+    \left(x_{i}\right)` with one symbol inside is a function of that symbol.
+    The first reader took it as the product `f x_{i}` when both were
+    declared.
+
+    - *Refused*: a function of one variable or of one parameter, and a
+      function word (`sgn`, `sin`, `log`; before, `sgn` was read as a factor).
+    - *Read as an index*: a call with index letters (`x_{i} \left(t\right)`
+      is `x_{i,t}`), a list of them, and a number: `x_{i} \left(1\right)` is
+      the element 1 when the declared shape has a place for it. A number that
+      has no place is refused, never a factor.
+    - *A product as before*: a bracket that holds more than one symbol (`M
+      \left(1 - x\right)`, `c_{i} \left(y_{i} + z\right)`).
+
+27. **Lists, ranges and quantifiers are read as they are printed.** The rules
+    of the module `binder_print` bring the spellings of publishers to the one
+    the grammar knows, before any other rule sees the row:
+
+    - three dots typed one by one, a range without its commas (`i = 1 \ldots
+      n`), a tail in parentheses behind the relation (`(i = 1, \ldots, n)`),
+      `for all` in words, a spaced `a n d` (`spaced_dots`, `bare_range`,
+      `tail_group`, `forall_words`, `and_word`);
+    - a prime or a script set apart from its letter, a letter with a sign
+      (`t^{+}` in a slot) or with a subscript of its own (`r_{1}`), which is
+      one letter where the row binds it as such (`prime_gap`, `script_gap`,
+      `signed_letter`, `indexed_letter`);
+    - a binder on two lines, in a matrix or in braces (`stacked_binder`,
+      `stacked_binder_lines`, `braced_binder`);
+    - tuples: a pair of pairs, a semicolon between the members, an arc written
+      with an arrow, a tuple over a power of one set (`nested_tuple`,
+      `tuple_semicolon`, `arc_tuple`, `power_tuple`);
+    - two letters in order in front of their set (`k < i \in I`) and a
+      membership in an interval (`chain_membership`, `interval_membership`);
+    - letters written as a set, `\{i, k\} \subseteq I` (`letter_set`): a set
+      holds different elements, so the row gets `i \neq k`.
+
+    A tail without `\forall` is a list of memberships and comparisons behind
+    the comma that ends the algebra. Its set names are no letters of the row.
+    A comma between two terms of one side is refused by the codec: `x \le a ,
+    - x \le b` holds two relations, and was read as one with the term `a -
+    x`. A value with an alternative (`= 0 or 1`) states a domain and is
+    refused; it was read as `= 0`.
+
+28. **What a script says is an index, a label or an element.**
+
+    - *Two letters without a comma* are a pair of indices when each is bound
+      in the document or stands alone in a slot of the same row (`x_{ij}`
+      next to `y_{i} - u_{j}`); otherwise they are a label.
+    - *A label word* (`min`, `max`; new in the lexicon: `up`, `dn`) and a
+      letter that nothing binds and that never shares a slot with an index
+      letter name another symbol.
+    - *A capital* in a slot (`x_{i, N}`) is one element, the last.
+    - *A mapped index* (`y_{o_{j}}`) is read through its table when `o` is
+      data. An index that is a decision (`y_{x_{i}}` with a variable `x`) is
+      refused by the validator: which row is meant is decided by the model.
+    - *A set that depends on an index* and is no family of the slots (`k \in
+      \Phi_{i}`, the neighbours of `i`, with `k` stated over `I`) is a part
+      of the family its letter is stated over. Two exceptions, both
+      found by reading rows: the set of the letter's own name (`s \in S_{a}`)
+      is a family by itself, and two sets over which one summand is summed
+      (arcs into a node, arcs out of it) stay apart, or their sums would
+      cancel.
+    - *Two names side by side* in a restriction are no condition the reader
+      understands; no factor is written from them, and the set is widened.
+
+29. **What stands behind the "such that" of a sum is a condition** (extends
+    points 20 and 22). `\sum_{k \in K : j \in N_{k}}`, `\sum_{j : (i, j) \in
+    A}` and `\sum_{i \in I : c_{i} = r_{k}}` were read over the whole family.
+
+    - The letters in front of the sign are summed. Any other letter behind it
+      is an index of the row (in an objective, which binds nothing, it is
+      summed as well).
+    - A sum over variables keeps the condition as a 0/1 factor, as in point
+      22: a membership (`in_N`), a relation of data (`in_c_eq_r`), a bound on
+      the letter itself (`in_ge_H_plus_1`). The factor lists its letters in
+      the order they are printed, so that the arcs out of `i` and into `i` are
+      two factors over one parameter.
+    - A sum may keep several restrictions; they are one factor
+      (`in_I_x_in_J`). A range with a condition (`k = 1, k \neq i`) keeps the
+      condition as a restriction of the sum (ADR-0019).
+    - A set of another name than the family of the slot (`\sum_{g \in K_{h}}
+      u_{g}`, `u` over `G`) is kept as a factor over `G` when the header
+      states that `g` ranges over `G`. Point 22 refused it always, because
+      without that statement the factor would range over other elements.
+    - An undeclared name in a condition behind a printed `\forall` or in a
+      binder is data. A declared variable there is refused. Without a printed
+      `\forall` nothing is assumed.
+
+30. **Data that is not printed as one symbol is one derived parameter**
+    (extends point 11).
+
+    - *Rounding and extrema of data.* `\lceil d_{i} / H \rceil`, `\max
+      \{a_{i}, H\}` and an absolute value without a variable are numbers the
+      data fixes: `rounded_up_`, `rounded_down_`, `max_`, `min_`, `abs_` with
+      the name of the row, over the letters the expression leaves free. A
+      variable inside a rounding is refused; one inside an extremum is read
+      by point 7 or refused.
+    - *Case distinctions with variables.* A branch that holds a variable is
+      multiplied with a derived 0/1 parameter that is 1 exactly where the
+      condition of the branch holds (`case_<row>_<k>_is_<n>`); the branches
+      are summed. Before, only distinctions of constants were read. A
+      distinction without an "otherwise" is recorded as widened: where no
+      condition holds, the print states nothing and the row does.
+    - *What a condition may say.* It tests index letters and declared data.
+      A condition in words, on a variable, or on a letter the row does not
+      bind refuses the row.
+    - *A factor above and below the bar* cancels (`(H - n) / H` times `y` is
+      `y - n/H y`); a single denominator divides every term of the numerator.
+
+31. **A number behind a symbol without an operator is refused** (`2 x` is
+    read, `x 2` is not): it is a script or a footnote the extraction set on
+    the line as often as a factor.
+
+@@MEASURED@@
+
 ## Consequences
 
-- Rule table `rewrite-2026.12.4` (56 rules, two readings changed: points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.5` (76 rules: points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.
