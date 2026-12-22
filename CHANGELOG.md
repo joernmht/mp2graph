@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Case distinctions whose branches hold variables are read (before, only
   distinctions of constants): each branch is multiplied with a derived 0/1
   parameter.
-- The header and the tokens of a body are read once per document: with 20 more
+- The header and the tokens of a body are read once per document: with 23 more
   rules, normalizing documents of 37 to 98 rows takes a fifth less time.
 
 ### Added

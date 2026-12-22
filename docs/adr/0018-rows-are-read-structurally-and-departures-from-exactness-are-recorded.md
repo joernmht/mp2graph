@@ -717,10 +717,11 @@ rows are canonical (55.5 %), against 2,925 (46.5 %) with `rewrite-2026.12.4`. Th
 papers were split into two halves before the rules were written (lab ADR-0036):
 the half they were written on gained 10.0 points, the half that was only counted
 7.8. Points 32 to 38 correct readings that samples of accepted rows, read
-against their print, showed to be wrong. With them 3,550 rows are canonical
-(56.5 %; 3,484 without the rows that need a linearized product). In the last
-sample, drawn before the last four corrections, 7 of 150 rows state something
-else than their print (95 % interval 2 to 9 %).
+against their print, showed to be wrong. With them, and with the lab's
+correction of wrongly declared kinds, 3,582 rows are canonical (57.0 %; 3,520 or
+56.0 % without the rows that need a linearized product). In the last sample,
+drawn before the last corrections, 7 of 150 rows state something else than
+their print (95 % interval 2 to 9 %).
 
 ## Consequences
 
