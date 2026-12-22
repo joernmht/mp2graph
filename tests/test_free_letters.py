@@ -171,3 +171,34 @@ def test_the_completed_row_has_instances_and_the_free_one_had_none() -> None:
     free = _ingest(r"y_{u, n} \le e_{u} \forall n \in \mathcal{N}")
     rows = [ln for ln in to_lp_string(free.formulation, inst).splitlines() if ln.startswith("row")]
     assert rows == []  # the known gap: a letter that stays free leaves the row out
+
+
+def test_a_row_with_a_linearized_product_binds_its_free_letters() -> None:
+    # the variable that stands for the product takes the letters of its factors
+    r = _ingest(r"y_{f, n} \cdot y_{g, n} = 0")
+    assert r.ok, r.failures
+    rows = {c.name: [(q.index, q.over) for q in c.quantifiers] for c in r.formulation.constraints}
+    assert sorted(rows["row"]) == [("f", "F"), ("g", "F"), ("n", "N")]
+    r = _ingest(r"\sum_{n \in \mathcal{N}} y_{f, n} \cdot y_{g, n} \le 1 \forall g \in \mathcal{F}")
+    assert r.ok, r.failures
+    rows = {c.name: [(q.index, q.over) for q in c.quantifiers] for c in r.formulation.constraints}
+    assert sorted(rows["row"]) == [("f", "F"), ("g", "F")]
+
+
+def test_a_letter_that_shares_its_name_with_an_indexed_symbol_is_the_letter() -> None:
+    # c_{f} is a weight; c alone in a slot over W can only be the letter
+    row = r"d_{f, n, c} \le T \forall f \in \mathcal{F}, n \in \mathcal{N}"
+    header = _HEADER + "%@ letter c over=W :: index letter\n"
+    doc = header + "\\begin{align}\n" + _OBJ + "\n  & " + row + " \\tag{row} \\\\\n\\end{align}\n"
+    assert _quants(ingest_latex(doc, source="free.tex")) == [("f", "F"), ("n", "N"), ("c", "W")]
+
+
+def test_the_name_of_a_greek_letter_is_not_split_into_index_letters() -> None:
+    # m and u are index letters of the document, \\mu is a label or a letter of its own
+    text, _ = normalize_latex(
+        _HEADER + "\\begin{align}\n  & e_{n}^{\\mu} \\le T \\tag{row} \\\\\n\\end{align}\n",
+        source="free.tex",
+    )
+    assert "e_mu_{n}" in text and "m, u" not in text
+    r = _ingest(r"d_{f n \mu} \le T")
+    assert not r.ok or "mu" in dict(_quants(r))

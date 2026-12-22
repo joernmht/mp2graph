@@ -701,6 +701,15 @@ ratio parameter", "bind each index over its own family").
       last were bound). Dots between letters that carry no numbers are refused.
     - A primed letter may carry a number (`n_{1}, n_{1}^{'}`). The quantifier
       and the index used to spell it in two ways, so it was bound by nothing.
+    - The variable that stands for a product (point 24) takes the letters of its
+      factors, and a letter the row leaves free is bound for it as for any other
+      symbol (`x_{k, i} x_{k, j} = 0` holds for every `k`, `i` and `j`). Such a row
+      used to have no instance in a grounded model.
+    - A letter that shares its name with a symbol that has indices (`c` next to
+      `c_{f}`) is the letter wherever it stands alone in a slot, and is bound
+      like one.
+    - The name of a Greek letter is not split into index letters: `e_{n}^{\mu}`
+      has one index and a label, also in a document with the letters `m` and `u`.
 
 **Measured on the lab corpus (2026-12-22).** With points 24 to 31 frozen
 (`rewrite-2026.12.5`) and the lab's declaration rules, 3,485 of 6,284 candidate

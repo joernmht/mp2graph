@@ -47,6 +47,7 @@ from mp2graph.core.validate import ValidationError, validate
 from mp2graph.mining.ingest import binder_print
 from mp2graph.mining.ingest.result import IngestionResult
 from mp2graph.mining.ingest.row_canon import (
+    GREEK_NAMES,
     NONLINEAR_FUNCTIONS,
     SCRIPT_LABELS,
     RowContext,
@@ -55,6 +56,7 @@ from mp2graph.mining.ingest.row_canon import (
     canonicalize_row,
     derived_declaration,
     fixed_element,
+    spells_greek,
 )
 from mp2graph.mining.provenance import ProvenanceMap, Rewrite, SourceSpan
 from mp2graph.mining.versions import REWRITE_RULES_VERSION
@@ -741,6 +743,8 @@ def _index_pieces(
     ):
         return q.split()  # MathML spaces the letters of a word too: m i n is the label min
     glued = w is not None and re.fullmatch(r"[A-Za-z]{2,}", w) is not None
+    if w is not None and glued and spells_greek(w):
+        return None
     if w is not None and glued and _indices_of_run(w, ctx, row, by_name=by_name):
         # Glued single-letter indices (x_{ij} with i and j bound): the
         # dominant hand-written spelling. A word is a label only when at
@@ -856,6 +860,19 @@ def _text_symbol_repl(m: re.Match[str], ctx: DocContext) -> str:
     return m.group(0)
 
 
+def _shape_of(name: str, ctx: DocContext) -> tuple[str, ...] | None:
+    """The shape a symbol is declared with, or the one the reader gave it in
+    this run (the variable that stands for a product, a 0/1 factor)."""
+    derived = ctx.derived.get(name)
+    return ctx.shapes.get(name, derived[0] if derived is not None else None)
+
+
+def _stands_alone(name: str, ctx: DocContext) -> bool:
+    """Whether ``name`` alone in a slot is a declared symbol: one without
+    indices. The letter ``t`` next to a declared ``t_{e}`` is the letter."""
+    return name in ctx.params | ctx.variables and name not in ctx.shaped
+
+
 def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
     """Family of every free index letter of a row's algebra, from the declared
     shapes; ``None`` when a letter is undecidable (two families, or a
@@ -866,8 +883,7 @@ def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
         prefix = body[: sm.start()]
         if prefix.count("{") != prefix.count("}"):
             continue
-        name = _plain_name(sm.group(1))
-        shape = ctx.shapes.get(name)
+        shape = _shape_of(_plain_name(sm.group(1)), ctx)
         if shape is None:
             continue
         for k, piece in enumerate(_script_pieces(sm.group(2), ctx)):
@@ -875,7 +891,7 @@ def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
             letter = _plain_name(om.group(1) if om else piece.strip())
             if not re.fullmatch(r"[A-Za-z]\w*", letter):
                 continue
-            if letter in bound or letter in ctx.params or letter in ctx.variables:
+            if letter in bound or _stands_alone(letter, ctx):
                 continue
             if letter in SCRIPT_LABELS and letter not in ctx.index_letters:
                 continue  # h_{p, min}: the smallest h, no index
@@ -1072,7 +1088,7 @@ def _names_an_element(letter: str, ctx: DocContext) -> bool:
         return False
     if re.fullmatch(r"n\d+_[A-Z]", letter):
         return True
-    greek = _GREEK_NAMES & {letter, letter.removesuffix("p"), letter.removesuffix("pp")}
+    greek = GREEK_NAMES & {letter, letter.removesuffix("p"), letter.removesuffix("pp")}
     return letter[0].isupper() or (re.fullmatch(r"[a-z]{3,}", letter) is not None and not greek)
 
 
@@ -1107,7 +1123,7 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
         prefix = algebra[: sm.start()]
         if prefix.count("{") != prefix.count("}"):
             continue
-        shape = ctx.shapes.get(_plain_name(sm.group(1)))
+        shape = _shape_of(_plain_name(sm.group(1)), ctx)
         pieces = _script_pieces(sm.group(2), ctx)
         if shape is None or len(pieces) != len(shape):
             continue
@@ -1118,8 +1134,7 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
                 not re.fullmatch(r"[A-Za-z]\w*", letter)
                 or letter not in ctx.index_letters
                 or letter in bound
-                or letter in ctx.params
-                or letter in ctx.variables
+                or _stands_alone(letter, ctx)
             ):
                 continue
             seen = slots.setdefault(letter, [])
@@ -1138,7 +1153,7 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
         and x in ctx.letter_family
         and x not in bound
         and x not in slots
-        and x not in ctx.params | ctx.variables
+        and not _stands_alone(x, ctx)
     }
     out: dict[str, str] = {}
     for letter, families in slots.items():
@@ -1759,39 +1774,6 @@ def _spell(name: str) -> str:
     return name if len(name) == 1 else "\\mathit{" + name + "}"
 
 
-#: Runs that are spellings of ONE symbol, however they split: Greek letters
-#: (``\\pi`` is written ``pi``) are never a product of ``p`` and ``i``.
-_GREEK_NAMES = frozenset(
-    [
-        "alpha",
-        "beta",
-        "gamma",
-        "delta",
-        "epsilon",
-        "zeta",
-        "eta",
-        "theta",
-        "iota",
-        "kappa",
-        "lambda",
-        "mu",
-        "nu",
-        "xi",
-        "omicron",
-        "pi",
-        "rho",
-        "sigma",
-        "tau",
-        "upsilon",
-        "phi",
-        "chi",
-        "psi",
-        "omega",
-        "ell",
-    ]
-)
-
-
 def _glued_product_repl(m: re.Match[str], ctx: DocContext) -> str:
     """``\\mathit{My}_{p}`` (or a bare ``My_{p}``) with ``My`` undeclared, ``M`` a
     declared scalar parameter and ``y`` a declared variable is the product
@@ -1818,7 +1800,7 @@ def _glued_product_repl(m: re.Match[str], ctx: DocContext) -> str:
     start, tail = _row_algebra_span(m.string, m.start())
     if not (start <= m.start() < tail):
         return m.group(0)  # a quantifier tail lists sets, never products
-    if name.lower() in _GREEK_NAMES:
+    if name.lower() in GREEK_NAMES:
         return m.group(0)
     splits = [
         (name[:k], name[k:])

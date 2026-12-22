@@ -43,7 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   a set that depends on a decision is refused, and a number next to an index
   (`b_{m 2}`) does not hide the index. A summand behind a sum that only the sum
   can index (`\sum_{i} a_{i} x_{i} + y_{i}`) belongs to it, and a counted list
-  (`\sum_{i_{1}, \ldots, i_{4}}`) binds all of its letters.
+  (`\sum_{i_{1}, \ldots, i_{4}}`) binds all of its letters. A letter that has the
+  name of a symbol with indices (`c` next to `c_{f}`) is bound like any other, and
+  the name of a Greek letter (`e_{n}^{\mu}`) is not split into index letters.
 - A sum over a restricted set keeps the restriction also where its variable has
   a coefficient over the same family twice: the product names the indices
   (`\sum_{(i, j) \in A} c_{ij} x_{ij}` with `in_A_ij_x_c_ij`).

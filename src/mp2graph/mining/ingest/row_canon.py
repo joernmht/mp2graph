@@ -73,6 +73,39 @@ NONLINEAR_FUNCTIONS: Final = frozenset(
 #: ``(x - y) \\bmod T``, also glued to the period (``modT``).
 _REMAINDER_RE: Final = re.compile(r"mod[A-Z]?")
 
+#: Runs that are spellings of ONE symbol, however they split: Greek letters
+#: (``\\pi`` is written ``pi``) are never a product of ``p`` and ``i``,
+#: nor two indices.
+GREEK_NAMES: Final = frozenset(
+    [
+        "alpha",
+        "beta",
+        "gamma",
+        "delta",
+        "epsilon",
+        "zeta",
+        "eta",
+        "theta",
+        "iota",
+        "kappa",
+        "lambda",
+        "mu",
+        "nu",
+        "xi",
+        "omicron",
+        "pi",
+        "rho",
+        "sigma",
+        "tau",
+        "upsilon",
+        "phi",
+        "chi",
+        "psi",
+        "omega",
+        "ell",
+    ]
+)
+
 #: Words that, written as a subscript or superscript, name a variant of the
 #: symbol (a bound, a phase, a direction) and never a run of index letters.
 #: Part of the rewrite-rule resource (``REWRITE_RULES_VERSION``).
@@ -322,6 +355,11 @@ _EXACT_BINDER_RE = re.compile(
     r"(?:\\mathcal\{([A-Za-z_]\w*)\}|\\mathit\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*)(?<!_))"
     r"(?![A-Za-z0-9_]|\s*[_^(]|\s*\\left\()"
 )
+
+
+def spells_greek(word: str) -> bool:
+    r"""Whether a word is the name of one Greek letter (``\pi`` is written ``pi``)."""
+    return word.lower().removeprefix("var") in GREEK_NAMES
 
 
 @lru_cache(maxsize=8)
@@ -1702,6 +1740,7 @@ class _Reader:
                 and piece not in ctx.bound
                 and not ctx.is_symbol(piece)
                 and piece.lower() not in SCRIPT_LABELS
+                and not spells_greek(piece)
             ):
                 parts = list(piece)
             if parts and all(q in ctx.bound and not ctx.is_symbol(q) for q in parts):
