@@ -144,12 +144,17 @@ def test_a_set_of_another_name_holds_elements_of_the_slots_family() -> None:
     assert _no_factor(r)
 
 
-def test_a_product_that_hides_which_index_a_value_reads_is_not_kept() -> None:
-    # in_L * c over (G, G): whether c is read at the first or the second gate
-    # is not in the name, so two rows could share one parameter
-    r, _line = _guarded(r"  & \sum_{(g, e) \in \mathcal{L}} c_{g} \cdot s_{g, e} \le T \tag{r1} \\")
-    assert r.ok, r.failures
-    assert _no_factor(r)
+def test_a_product_names_the_index_a_value_reads() -> None:
+    # in_L * c over (G, G): without the letter in the name, a row with c_{g}
+    # and a row with c_{e} would share one parameter
+    names = []
+    for cost in ("c_{g}", "c_{e}"):
+        r, _line = _guarded(
+            rf"  & \sum_{{(g, e) \in \mathcal{{L}}}} {cost} \cdot s_{{g, e}} \le T \tag{{r1}} \\"
+        )
+        assert r.ok, r.failures
+        names += [p.name for p in r.formulation.parameters if "_x_" in p.name]
+    assert names == ["in_L_ge_x_c_g", "in_L_ge_x_c_e"]
 
 
 def test_a_marker_does_not_change_what_the_body_binds() -> None:

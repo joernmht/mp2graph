@@ -47,6 +47,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from functools import lru_cache
+from itertools import pairwise
 from typing import Final
 
 __all__ = [
@@ -68,6 +69,9 @@ NONLINEAR_FUNCTIONS: Final = frozenset(
     {"arccos", "arcsin", "arctan", "cos", "cosh", "exp", "ln", "log", "sgn", "sign", "sin"}
     | {"sinh", "sqrt", "tan", "tanh"}
 )
+
+#: ``(x - y) \\bmod T``, also glued to the period (``modT``).
+_REMAINDER_RE: Final = re.compile(r"mod[A-Z]?")
 
 #: Words that, written as a subscript or superscript, name a variant of the
 #: symbol (a bound, a phase, a direction) and never a run of index letters.
@@ -1554,6 +1558,8 @@ class _Reader:
 
     def symbol(self, name: str) -> _Sym:
         ctx = self.ctx
+        if _REMAINDER_RE.fullmatch(name):
+            raise _Refuse(f"{name!r} is an operation, not a factor")
         if not ctx.is_symbol(name):
             raise _Refuse(f"undeclared symbol {name!r}")
         subs: list[str] = []
@@ -2534,6 +2540,12 @@ def _membership_letters(binder: str, *, ranges: bool = False) -> set[str]:
     return out
 
 
+_BINDER_CLAUSE_RE: Final = re.compile(
+    r"[,;:|]|\\(?:mid|colon|land|wedge)(?![A-Za-z])"
+    r"|\\(?:text|textrm|mathrm)\s*\{\s*and\s*\}|(?<![\\A-Za-z0-9_])and(?![A-Za-z0-9_])"
+)
+
+
 def _sum_restrictions(
     binder: str, upper: str | None, pairs: list[tuple[str, str]], rd: _Reader
 ) -> list[tuple[str, str, str]]:
@@ -2570,7 +2582,7 @@ def _sum_restrictions(
         return name != letter and not ctx.is_symbol(name)
 
     out: list[tuple[str, str, str]] = []
-    clauses = re.split(r"[,;:|]|\\mid(?![A-Za-z])|\\colon(?![A-Za-z])", binder)
+    clauses = _BINDER_CLAUSE_RE.split(binder)
     if upper is not None:
         # of two merged sums the range stands last: \sum_{r \in R, q = 1}^{s}
         ranges = [(n, m) for n, c in enumerate(clauses) if (m := _RANGE_BINDER_RE.match(c))]
@@ -2759,6 +2771,13 @@ def _clauses(
             if len(ins) > 1:
                 raise _Refuse("several memberships in one clause")
             fam = _family_name(rhs, src)
+            within = rhs[fam[1] if fam is not None else 0 :]
+            if any(
+                t.kind == "name" and t.val in ctx.variables and after.val in ("_", "^", "(")
+                for t, after in pairwise(within)
+            ):
+                # \{ i, j \mid \sum_{k} O_{i, k} = 1 \}: which i, j is decided
+                raise _Refuse("a set that depends on a decision")
             element = _set_of_the_row(rhs[0], rd) if rhs else None
             if element in {t.val for t in lhs}:
                 element = None
@@ -3072,7 +3091,7 @@ def _clauses(
                 ">": ">",
                 r"\prec": r"\prec",
             }.get(op.val) or {"le": r"\leq", "ge": r"\geq"}.get(_REL_CMDS.get(op.val, ""), "")
-            if spelled and not ctx.is_symbol(a) and not ctx.is_symbol(b):
+            if spelled and all(not ctx.is_symbol(x) or _homonym_letter(x, ctx) for x in (a, b)):
                 if alternatives:
                     widened = True
                 else:
@@ -3495,22 +3514,14 @@ def derived_declaration(name: str, shape: tuple[str, ...], definition: str) -> s
     return f"%@ param {name} shape={shape_s} kind={kind} domain=- :: derived: {definition}"
 
 
+def _slug(subs: Iterable[str]) -> str:
+    """The index expressions of a symbol as a part of a name (``k, i - 1``: ``kim1``)."""
+    return re.sub(r"[^A-Za-z0-9]", "", "_".join(subs).replace("-", "m").replace("+", "p"))
+
+
 def _derive(mag: Fraction, nums: list[_Sym], dens: list[_Sym], ctx: RowContext) -> _Sym:
     """Fold ``mag * prod(nums) / prod(dens)`` (all parameters, ``mag > 0``)
     into one derived parameter and return it as a symbol."""
-    parts: list[str] = []
-    define: list[str] = []
-    if mag != 1:
-        parts.append(_num_ident(mag))
-        define.append(_num_text(mag))
-    for s in nums:
-        parts.append(s.name)
-        define.append(s.name)
-    name = "_x_".join(parts) if parts else "n1"
-    definition = " * ".join(define) if define else "1"
-    if dens:
-        name += "_over_" + "_x_".join(s.name for s in dens)
-        definition += " / " + (" / ".join(s.name for s in dens))
     # shape: the distinct index expressions of the factors, each with the
     # family its own declaration gives that position
     exprs: list[str] = []
@@ -3526,15 +3537,33 @@ def _derive(mag: Fraction, nums: list[_Sym], dens: list[_Sym], ctx: RowContext) 
                 continue
             exprs.append(e)
             shape.append(fam)
-    if any(_is_factor(s.name, ctx) for s in nums) and len(nums) > 1:
+    told = {s.name: s.name for s in [*nums, *dens]}
+    defined = dict(told)
+    kept = len(nums) > 1 and any(_is_factor(s.name, ctx) for s in nums)
+    if kept and any(
+        shape.count(fam) > 1
+        for s in [*nums, *dens]
+        if not _is_factor(s.name, ctx)
+        for fam in ctx.shape(s.name)
+    ):
+        # in_L * c over (G, G): the name says at which G each value is read,
+        # or two rows would share one parameter
         for s in [*nums, *dens]:
-            if _is_factor(s.name, ctx):
-                continue
-            for fam in ctx.shape(s.name):
-                if sum(1 for f in shape if f == fam) > 1:
-                    # in_L * c over (G, G): which G the value is read at
-                    # is not in the name; two rows would share one parameter
-                    raise _Refuse("a factor's product does not say which index a value reads")
+            if s.subs and told[s.name] != s.name:
+                raise _Refuse("a factor's product reads one parameter twice")
+            if s.subs:
+                told[s.name] = f"{s.name}_{_slug(s.subs)}"
+                defined[s.name] = f"{s.name}[{', '.join(s.subs)}]"
+    parts = [told[s.name] for s in nums]
+    define = [defined[s.name] for s in nums]
+    if mag != 1:
+        parts.insert(0, _num_ident(mag))
+        define.insert(0, _num_text(mag))
+    name = "_x_".join(parts) if parts else "n1"
+    definition = " * ".join(define) if define else "1"
+    if dens:
+        name += "_over_" + "_x_".join(told[s.name] for s in dens)
+        definition += " / " + (" / ".join(defined[s.name] for s in dens))
     if ctx.is_symbol(name) and name not in ctx.derived:
         # A document that already declares the derived parameter (a canonical
         # document read again) uses the declaration as it stands.
@@ -3633,8 +3662,8 @@ def _coefficient(coef: _Sym, ref: _Sym, m: _Mono, ctx: RowContext, scope: dict[s
     if native(shape):
         name, out_shape, out_subs, definition = base, shape, coef.subs, note
     elif from_referent() or from_row():
-        slug = re.sub(r"[^A-Za-z0-9]", "", "_".join(coef.subs).replace("-", "m").replace("+", "p"))
-        name, out_shape, out_subs = f"{coef.name}_{slug}_on_{ref.name}", rshape, ref.subs
+        name = f"{coef.name}_{_slug(coef.subs)}_on_{ref.name}"
+        out_shape, out_subs = rshape, ref.subs
         definition = f"{coef.name}[{', '.join(coef.subs)}] at {ref.name}[{', '.join(ref.subs)}]"
         if not from_referent() and _is_factor(coef.name, ctx):
             # a kept restriction that depends on a letter the variable does

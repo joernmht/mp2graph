@@ -697,11 +697,10 @@ def _row_of(m: re.Match[str]) -> _Row:
 def _bound_apart(word: str, ctx: DocContext, row: _Row) -> bool:
     r"""Whether the row binds each letter of an index word and not the word:
     ``\sum_{o \in S, d \in S} q_{od}`` in a paper that also has a letter ``od``.
-    A primed letter (``jp`` is ``j^{'}``) over the family of its plain one is none."""
+    A letter that repeats is a prime (``pp`` is ``p^{'}``)."""
     if len(word) < 2 or not word.isalpha():
         return False
-    family = ctx.letter_family
-    if re.fullmatch(r"[A-Za-z]p+", word) and family.get(word) == family.get(word[0]):
+    if len(set(word)) < len(word):
         return False
     bound = binder_letters(row.text)
     return word not in bound and set(word) <= bound
@@ -871,10 +870,7 @@ def _bare_letter_families(body: str, ctx: DocContext) -> dict[str, str] | None:
         shape = ctx.shapes.get(name)
         if shape is None:
             continue
-        pieces = _split_top_commas(sm.group(2))
-        if len(pieces) == 1 and re.fullmatch(r"[A-Za-z](?:\s+[A-Za-z])+", pieces[0].strip()):
-            pieces = pieces[0].split()
-        for k, piece in enumerate(pieces):
+        for k, piece in enumerate(_script_pieces(sm.group(2), ctx)):
             om = _OFFSET_RE.fullmatch(piece.strip())
             letter = _plain_name(om.group(1) if om else piece.strip())
             if not re.fullmatch(r"[A-Za-z]\w*", letter):
@@ -1036,7 +1032,7 @@ def _strict_relaxed_repl(m: re.Match[str], ctx: DocContext) -> str:
     if prefix.count("{") != prefix.count("}"):
         return m.group(0)  # inside a binder or set: not a row relation
     left = re.search(r"(?:^|[,;:\s])([A-Za-z]\w*)\s*$", m.string[start : m.start()])
-    right = re.match(r"\s*([A-Za-z]\w*)\s*(?:$|[,;:\\])", m.string[m.end() : tail + 1])
+    right = re.match(r"\s*([A-Za-z]\w*)\s*(?:$|[,;:.\\])", m.string[m.end() : tail + 1])
     if left and right:
         names = {left.group(1), right.group(1)}
         if names <= ctx.bound and not names & (ctx.params | ctx.variables):
@@ -1112,7 +1108,7 @@ def _free_letter_families(body: str, ctx: DocContext) -> dict[str, str]:
         if prefix.count("{") != prefix.count("}"):
             continue
         shape = ctx.shapes.get(_plain_name(sm.group(1)))
-        pieces = _script_pieces(sm.group(2))
+        pieces = _script_pieces(sm.group(2), ctx)
         if shape is None or len(pieces) != len(shape):
             continue
         for k, piece in enumerate(pieces):
@@ -1192,12 +1188,17 @@ def _term_end(algebra: str, pos: int) -> int:
     return len(algebra)
 
 
-def _script_pieces(script: str) -> list[str]:
-    """The index expressions of a subscript, glued single letters apart."""
+def _script_pieces(script: str, ctx: DocContext) -> list[str]:
+    """The index expressions of a subscript, glued letters apart (``l lp, b, j``:
+    four). Next to a comma only index letters are: ``e, m i n`` ends in a word."""
     pieces = _split_top_commas(script)
-    if len(pieces) == 1 and re.fullmatch(r"[A-Za-z](?:\s+[A-Za-z])+", pieces[0].strip()):
-        pieces = pieces[0].split()
-    return pieces
+    out: list[str] = []
+    for piece in pieces:
+        run = piece.split()
+        letters = len(run) > 1 and all(re.fullmatch(r"[A-Za-z]p*", x) for x in run)
+        apart = letters and (len(pieces) == 1 or all(x in ctx.bound for x in run))
+        out.extend(run if apart else [piece])
+    return out
 
 
 def _letters_a_sum_takes(algebra: str, bound: set[str], ctx: DocContext) -> set[str]:
@@ -1217,7 +1218,7 @@ def _letters_a_sum_takes(algebra: str, bound: set[str], ctx: DocContext) -> set[
         slots: list[tuple[str, str | None]] = []
         for sm in _SYMBOL_SUB_RE.finditer(summand):
             shape = ctx.shapes.get(_plain_name(sm.group(1)), ())
-            for k, piece in enumerate(_script_pieces(sm.group(2))):
+            for k, piece in enumerate(_script_pieces(sm.group(2), ctx)):
                 om = _OFFSET_RE.fullmatch(piece.strip())
                 letter = _plain_name(om.group(1) if om else piece.strip())
                 slots.append((letter, shape[k] if k < len(shape) else None))
@@ -1976,6 +1977,22 @@ def _superscript_label_repl(m: re.Match[str], ctx: DocContext) -> str:
 
 #: ``j 1``: an index letter and a number printed side by side.
 _LETTER_DIGIT_RE = re.compile(r"([A-Za-z])\s+(\d+)")
+#: ``\forall f , r``: the letters behind a quantifier, up to its first set.
+_QUANTIFIED_RE = re.compile(r"\\forall(?![A-Za-z])\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)*)")
+
+
+def numbered_index(piece: str, row: str) -> bool:
+    r"""Whether a run of letters and numbers (``q 2``, ``r 1 f``) holds the index
+    letters of its row. As a label (``c_q2``) it would hide the index."""
+    parts = piece.split()
+    letters = [x for x in parts if not x.isdigit()]
+    if len(parts) < 2 or len(letters) == len(parts) or not letters:
+        return False
+    quantified = {
+        x for m in _QUANTIFIED_RE.finditer(row) for x in re.findall(r"[A-Za-z]\w*", m.group(1))
+    }
+    known = quantified | _lone_indices(row)
+    return all(re.fullmatch(r"[a-z]", x) and x in known for x in letters)
 
 
 def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -2007,6 +2024,13 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
             expanded = True
             continue
         w = _piece_word(qs)
+        if w is not None and numbered_index(qs, row.text):
+            number = "".join(re.findall(r"\d+", qs))
+            if f"{bname}_{number}" in ctx.params | ctx.variables:
+                keep.extend(x for x in qs.split() if not x.isdigit())
+                labels.append(number)  # c_{q 2} next to a declared c_2: the second cost of q
+                continue
+            w = None
         if w is None:
             return m.group(0)  # unresolvable piece: the parser refuses it by name
         if w.isdigit():
@@ -2035,6 +2059,10 @@ def _indexed_letter_repl(m: re.Match[str], ctx: DocContext) -> str:
         return m.group(0)
     symbols = ctx.params | ctx.variables
     return m.group(1) + binder_print.with_indexed_letters(m.group(2), symbols) + m.group(3)
+
+
+def _listed_letters_repl(m: re.Match[str], ctx: DocContext) -> str:
+    return m.group(1) + binder_print.with_listed_letters(m.group(2)) + m.group(3)
 
 
 def _tail_group_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -2369,6 +2397,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         binder_print.CHAIN_RE,
         _chain_membership_repl,
         "two letters of one set in order: k < s \\in S -> k < s, k, s \\in S",
+    ),
+    _ctx_rule(
+        "listed_letters",
+        _ANY_ROW_RE,
+        _listed_letters_repl,
+        "letters listed in front of one set that fill the same place of one symbol: i, j \\in O -> i \\in O, j \\in O",
     ),
     _ctx_rule(
         "interval_membership",

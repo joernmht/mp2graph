@@ -669,12 +669,35 @@ ratio parameter", "bind each index over its own family").
       scope for a 0/1 factor. A letter that nothing but the binder of a sum names
       (`c \in C_{k}` in an objective that has no `k` elsewhere) has no value there:
       the factor would hold a free index, the row is read as printed instead.
+    - Letters listed in front of one set are all elements of it where the row
+      uses them in the same place of one symbol (`a_{i, k} \leq a_{j, k}`,
+      `i, j \in O`) or where one is the primed or accented version of the
+      other (`k, \bar{k} \in E`). The comma may also end another quantifier
+      (`\forall t, s \in S`: every period, every station), so without such
+      evidence only the letter in front of the sign takes the set. A letter that
+      the set itself names (`i, j \in N_{i}`) is no element of it. A set of pairs
+      printed without its brackets (`u, v \in A`) looks the same to a reader of
+      one row; the rule fires on it only if the row also swaps the two letters.
+    - A number next to an index letter (`c_{q 2}`, the second cost of `q`) is the
+      element 2 where the shape has a place for it and the label of `c_2` where
+      the header declares that name. It used to become the label `c_q2`, which
+      hides the index and states the row once for all `q`.
+    - `mod` is an operation, no factor. A set or a range whose bounds or
+      condition hold a decision (`t \in [y_{i}, y_{i} + n)`) is refused.
+    - A relation between two index letters is kept behind the word "and", at the
+      end of the sentence (`i < k.`) and where a symbol with indices has the name
+      of one of them (`m \neq t`).
+    - The product of a kept restriction and a coefficient names the indices the
+      coefficient is read at (`in_A_ij_x_c_ij`), so that `c_{i, j}` and `c_{j, i}`
+      under one set do not become one parameter. Before, such a sum lost its
+      restriction: the costs of the arcs in an objective were summed over every
+      pair of nodes, on record.
 
 @@MEASURED@@
 
 ## Consequences
 
-- Rule table `rewrite-2026.12.6` (78 rules: points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.6` (79 rules: points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.

@@ -68,6 +68,21 @@ def _read(row: str, extra: tuple[str, ...]) -> tuple[IngestionResult, str, str]:
     return ingest_latex(doc, source="t.tex"), canonical, mark
 
 
+#: Letters of two sets, and symbols over one of them.
+_LISTED = (
+    "index P ordered=0 cyclic=0 :: parts",
+    "index O ordered=0 cyclic=0 :: open parts",
+    "letter p over=P :: part",
+    "letter q over=O :: open part",
+    "var e shape=O domain=continuous role=primary drole=- lo=- hi=- :: e",
+    "var f shape=T domain=continuous role=primary drole=- lo=- hi=- :: f",
+    "var m shape=O,O domain=binary role=primary drole=- lo=- hi=- :: m",
+)
+#: The second cost of a train, declared under its number.
+_NUMBERED = (
+    "var e shape=I domain=continuous role=primary drole=- lo=- hi=- :: e",
+    "var e_2 shape=I domain=continuous role=primary drole=- lo=- hi=- :: e_2",
+)
 #: Cycles, and a decision taken for each.
 _CYCLES = (
     "index C ordered=0 cyclic=0 :: cycles",
@@ -760,6 +775,82 @@ _READ = [
         "exact",
         id="the_printed_order_of_the_indices",
     ),
+    # Letters listed in front of one set (point 38)
+    pytest.param(
+        r"e_{p} \leq e_{q} + M , \forall p , q \in O",
+        _LISTED,
+        r"e_{p} \le e_{q} + M \qquad \forall p \in \mathcal{O},\; \forall q \in \mathcal{O}",
+        "exact",
+        id="letters_of_one_place_share_the_set",
+    ),
+    pytest.param(
+        r"f_{t} + e_{q} \geq 1 , \forall t , q \in O",
+        _LISTED,
+        r"f_{t} + e_{q} \ge 1 \qquad \forall t \in \mathcal{T},\; \forall q \in \mathcal{O}",
+        "exact",
+        id="the_letter_of_another_quantifier_keeps_its_set",
+    ),
+    pytest.param(
+        r"e_{p} \leq M \cdot m_{q , p^{'}} , \forall q \in O , p , p^{'} \in O",
+        _LISTED,
+        r"e_{p} \le M \cdot m_{q,pp} \qquad \forall q \in \mathcal{O},\; \forall p \in \mathcal{O},\;"
+        r" \forall pp \in \mathcal{O}",
+        "exact",
+        id="a_letter_and_its_prime_share_the_set",
+    ),
+    pytest.param(
+        r"\sum_{p , q \in O} \left(e_{p} - e_{q}\right) = 0",
+        _LISTED,
+        r"\sum_{p \in \mathcal{O}, q \in \mathcal{O}} e_{p}"
+        r" - \sum_{p \in \mathcal{O}, q \in \mathcal{O}} e_{q} = 0",
+        "exact",
+        id="listed_letters_under_a_sum",
+    ),
+    pytest.param(
+        r"m_{p q} \geq m_{q p} , \forall t \in T , p , q \in O",
+        _LISTED,
+        r"m_{p,q} \ge m_{q,p} \qquad \forall t \in \mathcal{T},\; \forall p \in \mathcal{O},\;"
+        r" \forall q \in \mathcal{O}",
+        "exact",
+        id="listed_letters_printed_side_by_side",
+    ),
+    # A number next to an index letter (point 38)
+    pytest.param(
+        r"e_{i 2} \leq e_{i} , \forall i \in I",
+        _NUMBERED,
+        r"\mathit{e\_2}_{i} \le e_{i} \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_number_that_is_the_label",
+    ),
+    pytest.param(
+        r"g_{i 2} \leq 1 , \forall i \in I",
+        (),
+        r"g_{i,2} \le 1 \qquad \forall i \in \mathcal{I}",
+        "exact",
+        id="a_number_that_is_an_element",
+    ),
+    # Relations between letters (point 38)
+    pytest.param(
+        r"g_{i , s} \leq 1 , \forall i \in I , s \in I , s \neq i",
+        ("letter s over=I :: train", "param s shape=J kind=vector domain=- :: s"),
+        r"g_{i,s} \le 1 \qquad \forall i \in \mathcal{I},\; \forall s \in \mathcal{I},\; s \neq i",
+        "exact",
+        id="a_relation_of_a_letter_that_is_also_a_symbol",
+    ),
+    pytest.param(
+        r"\sum_{i \in I \text{and} i < k} y_{i} \leq H , \forall k \in I",
+        (),
+        r"\sum_{i \in \mathcal{I}, i < k} y_{i} \le H \qquad \forall k \in \mathcal{I}",
+        "widened",
+        id="a_relation_behind_and",
+    ),
+    pytest.param(
+        r"g_{i , k} \leq 1 , i , k \in I , i < k .",
+        (),
+        r"g_{i,k} \le 1 \qquad \forall i \in \mathcal{I},\; \forall k \in \mathcal{I},\; i < k",
+        "exact",
+        id="a_strict_relation_that_ends_the_sentence",
+    ),
 ]
 
 _REFUSED = [
@@ -805,6 +896,23 @@ _REFUSED = [
     ),
     pytest.param(
         r"y_{i} \leq H , \forall i \in I : u_{j} \leq 1", (), id="a_condition_on_a_decision"
+    ),
+    # What is no factor and what is no set of data (point 38)
+    pytest.param(
+        r"0 \leq \left(y_{i} - y_{k}\right) mod H \leq n",
+        ("param mod shape=- kind=scalar domain=- :: mod",),
+        id="modulo",
+    ),
+    pytest.param(
+        r"y_{i} \geq y_{k} , \forall i , k \in \left\{i , k \left|"
+        r" \sum_{j \in J} x_{i , j} = 1\right.\right\}",
+        (),
+        id="a_set_that_depends_on_a_decision",
+    ),
+    pytest.param(
+        r"\sum_{t \in \left[y_{i} , y_{i} + n\right)} v_{i , t} \leq 1 , \forall i \in I",
+        (),
+        id="a_range_that_depends_on_a_decision",
     ),
     # the pairs of sets are quantified, and nothing says what the sets lie in
     pytest.param(
@@ -911,6 +1019,12 @@ def test_a_primed_letter_is_no_pair_of_the_letters_a_row_binds() -> None:
 def test_two_letters_are_a_label_where_one_is_no_index_of_the_row() -> None:
     label = "param H_ij shape=- kind=scalar domain=- :: H"
     assert "H_ij" in _unstated(r"y_{i} \leq H_{\mathit{ij}}", label)
+
+
+def test_a_number_without_a_place_and_without_a_name_is_refused() -> None:
+    # neither the element 3 of a second index nor a declared e_3
+    result, _text, _how = _read(r"e_{i 3} \leq H , \forall i \in I", _NUMBERED)
+    assert not result.ok
 
 
 def test_a_direction_is_a_label_where_its_letters_are_indices() -> None:

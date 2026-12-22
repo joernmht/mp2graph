@@ -38,7 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   0/1 factor for the ones in `C`, not over the family of the cliques. The indices
   of a symbol are never sorted into the declared order. The word `for` in front
   of a quantifier is no index, and a labelled factor in front of the comma that
-  opens a tail is no longer lost.
+  opens a tail is no longer lost. Letters listed in front of one set (`i, j \in O`)
+  all range over it where the row shows that they are alike. `mod` is no factor,
+  a set that depends on a decision is refused, and a number next to an index
+  (`c_{q 2}`) does not hide the index.
+- A sum over a restricted set keeps the restriction also where its variable has
+  a coefficient over the same family twice: the product names the indices
+  (`\sum_{(i, j) \in A} c_{ij} x_{ij}` with `in_A_ij_x_c_ij`).
 - Case distinctions whose branches hold variables are read (before, only
   distinctions of constants): each branch is multiplied with a derived 0/1
   parameter.

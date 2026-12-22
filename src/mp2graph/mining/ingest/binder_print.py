@@ -48,6 +48,7 @@ __all__ = [
     "stacked_repl",
     "tail_group_repl",
     "with_indexed_letters",
+    "with_listed_letters",
 ]
 
 # Balanced TeX groups up to three levels deep. The quantifiers are possessive:
@@ -268,6 +269,111 @@ NESTED_TUPLE_RE: Final = re.compile(
 
 def nested_tuple_repl(m: re.Match[str]) -> str:
     return r"\left(" + re.sub(r"\\left\(|\\right\)", "", m.group(1)).strip() + r"\right)"
+
+
+# --- letters listed in front of one set --------------------------------------
+
+_LIST_RE: Final = re.compile(rf"({_TOK}(?:\s*,\s*{_TOK})+)\s*\\in(?![A-Za-z])\s*")
+#: What stands in front of a clause; a name behind anything else ends one
+#: (``t \in T , i , j \in O``: the set ``T``).
+_LIST_START_RE: Final = re.compile(
+    r"(?:^|[,;:{|&]|\\(?:forall|qquad|quad|mid|colon)(?![A-Za-z])|\\[,;:! ]"
+    rf"|{_BOX}\{{[^{{}}]*\}})\s*$"
+)
+_SET_TOKEN_RE: Final = re.compile(r"\\[A-Za-z]+|\\.|.", re.DOTALL)
+_SET_CLOSES: Final = frozenset(
+    {",", ";", ":", "|", "&", r"\\", r"\forall", r"\qquad", r"\quad", r"\mid", r"\colon"}
+    | {r"\tag", r"\text", r"\textrm", r"\end"}
+)
+_SCRIPTED_RE: Final = re.compile(rf"(?<![\\A-Za-z0-9_])({_TOK})((?:\s*[_^]\s*\{{{_N2}\}})+)")
+_ONE_SCRIPT_RE: Final = re.compile(rf"([_^])\s*\{{({_N2})\}}")
+_NAMED_RE: Final = re.compile(rf"(?<![\\A-Za-z0-9_]){_TOK}")
+
+
+def _set_end(row: str, start: int) -> int:
+    """Where the set that starts at ``start`` ends: the next separator outside
+    of brackets."""
+    depth = 0
+    for m in _SET_TOKEN_RE.finditer(row, start):
+        t = m.group()
+        if depth == 0 and t in _SET_CLOSES:
+            return m.start()
+        if t in ("{", "(", "[", r"\{"):
+            depth += 1
+        elif t in ("}", ")", "]", r"\}"):
+            depth -= 1
+            if depth < 0:
+                return m.start()
+    return len(row)
+
+
+def _places(row: str, listed: Collection[str]) -> list[set[str]]:
+    """The letters that stand in the same place of one symbol of the row."""
+    seen: dict[tuple[str, str, int, int], set[str]] = {}
+    for m in _SCRIPTED_RE.finditer(row):
+        for script in _ONE_SCRIPT_RE.finditer(m.group(2)):
+            pieces: list[str] = []
+            for part in script.group(2).split(","):
+                run = part.split()
+                if not re.fullmatch(rf"\s*{_TOK}(?:\s+{_TOK})*\s*", part):
+                    offset = re.match(rf"\s*({_TOK})\s*[+-]", part)
+                    run = [offset.group(1) if offset else ""]
+                for piece in run:
+                    word = re.sub(r"\\mathit\{(.*)\}", r"\1", piece)
+                    glued = word.isalpha() and piece not in listed and set(word) & set(listed)
+                    pieces.extend(word if glued else [piece])
+            for at, piece in enumerate(pieces):
+                key = (m.group(1), script.group(1), len(pieces), at)
+                seen.setdefault(key, set()).add(piece)
+    return list(seen.values())
+
+
+def _plain_letter(name: str) -> str:
+    """``k`` for its primed, accented and numbered versions (``kp``, ``k_hat``, ``k_1``)."""
+    word = re.sub(r"\\mathit\{(.*)\}", r"\1", name).replace(r"\_", "_")
+    m = re.fullmatch(r"([A-Za-z])(?:p{1,3}|_?(?:hat|bar|tilde|check|dot|vec)|_?\d+)", word)
+    return m.group(1) if m else word
+
+
+def with_listed_letters(row: str) -> str:
+    r"""``i , j \in O`` -> ``i \in O , j \in O`` where the row uses ``i`` and ``j``
+    in the same place of one symbol (``a_{i, k} \leq a_{j, k}``), and for a
+    letter next to its own primed or accented version (``k , \bar{k} \in E``).
+
+    A comma in front of a set is either a list (both letters are elements) or
+    the end of another quantifier (``\forall t, s \in S``: every period, every
+    station). Letters that fill one place range over one set, so it is a list;
+    without such a place nothing is decided here. A letter the set itself names
+    (``i, j \in N_{i}``) is no element of it."""
+    out: list[str] = []
+    last = 0
+    for m in _LIST_RE.finditer(row):
+        names = re.split(r"\s*,\s*", m.group(1))
+        lead = ""
+        if not _LIST_START_RE.search(row, 0, m.start()):
+            lead = names.pop(0) + " , "
+        if len(names) < 2:
+            continue
+        end = _set_end(row, m.end())
+        named = set(_NAMED_RE.findall(row, m.end(), end))
+        if names[-1] in named:
+            continue
+        places = _places(row, names) + [
+            {n for n in names if _plain_letter(n) == stem} for stem in map(_plain_letter, names)
+        ]
+        group = {names[-1]}
+        while more := {
+            n for n in names if n not in group | named and any(n in p and group & p for p in places)
+        }:
+            group |= more
+        if len(group) == 1:
+            continue
+        home = row[m.end() : end].rstrip()
+        clauses = [n for n in names if n not in group]
+        clauses += [rf"{n} \in {home}" for n in names[:-1] if n in group]
+        out.append(row[last : m.start()] + lead + " , ".join([*clauses, rf"{names[-1]} \in "]))
+        last = m.end()
+    return "".join(out) + row[last:]
 
 
 # --- a tuple over a power of a set -------------------------------------------
