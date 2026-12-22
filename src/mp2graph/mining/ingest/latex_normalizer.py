@@ -43,6 +43,7 @@ from functools import lru_cache
 
 from mp2graph.codec import from_canonical_latex
 from mp2graph.core.validate import ValidationError, validate
+from mp2graph.mining.ingest import binder_print
 from mp2graph.mining.ingest.result import IngestionResult
 from mp2graph.mining.ingest.row_canon import (
     SCRIPT_LABELS,
@@ -51,6 +52,7 @@ from mp2graph.mining.ingest.row_canon import (
     body_letter_families,
     canonicalize_row,
     derived_declaration,
+    fixed_element,
 )
 from mp2graph.mining.provenance import ProvenanceMap, Rewrite, SourceSpan
 from mp2graph.mining.versions import REWRITE_RULES_VERSION
@@ -343,6 +345,8 @@ class DocContext:
     domains: dict[str, str] = field(default_factory=dict, compare=False)
     #: ``%@ run`` names: runs of letters the source defines as one symbol.
     runs: frozenset[str] = frozenset()
+    #: The rows themselves, for what only all of them together show.
+    body: str = field(default="", repr=False, compare=False)
 
     @classmethod
     def build(
@@ -381,6 +385,7 @@ class DocContext:
             redeclare=redeclare,
             domains=header.domains,
             runs=header.runs,
+            body=body,
         )
 
     def row_context(self) -> RowContext:
@@ -395,6 +400,7 @@ class DocContext:
             derived=self.derived,
             redeclare=self.redeclare,
             domains=self.domains,
+            body=self.body,
         )
 
 
@@ -517,15 +523,16 @@ def _binder_letters(body: str) -> frozenset[str]:
         bound.update(_plain_name(t) for t in _split_top_commas(bm.group(1)))
     for bm in _BOUND_TUPLE_RE.finditer(body):
         inner = bm.group(1) if bm.group(1) is not None else bm.group(2)
-        for t in _split_top_commas(inner):
-            if re.fullmatch(_TOK, t.strip()):
-                bound.add(_plain_name(t))
+        names = [_plain_name(t) for t in _split_top_commas(inner) if re.fullmatch(_TOK, t.strip())]
+        bound.update(name for name in names if not fixed_element(name, names))
     for bm in _BOUND_NAMED_RE.finditer(body):
         bound.add(_plain_name(bm.group(1)))  # a = (i, j) \in A binds a as well
     for bm in _BOUND_FORALL_RE.finditer(body):
         bound.update(_plain_name(t) for t in _split_top_commas(bm.group(1)))
     for bm in _BIGOP_SUB_RE.finditer(body):
         for rm in _RANGE_BINDER_RE.finditer(bm.group(1)):
+            bound.add(_plain_name(rm.group(1)))
+        for rm in _CHAIN_BINDER_RE.finditer(bm.group(1)):
             bound.add(_plain_name(rm.group(1)))
     return frozenset(bound)
 
@@ -563,6 +570,10 @@ _BIGOP_SUB_RE = re.compile(
     r"\\(?:sum|prod|max|min|bigcup|bigcap)_\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"
 )
 _RANGE_BINDER_RE = re.compile(r"(" + _TOK + r")\s*=")
+#: ``1 \\le t \\le T`` in a binder: the letter in the middle runs
+_CHAIN_BINDER_RE = re.compile(
+    r"(?:<|\\leq?(?![A-Za-z]))\s*(" + _TOK + r")\s*(?:<|\\leq?(?![A-Za-z]))"
+)
 _SCRIPT_GRP = r"\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"
 _BASE = r"(?<![\\A-Za-z0-9_])(\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
 _BARE_SUB_RE = re.compile(
@@ -1229,7 +1240,8 @@ _RESTRICTED_SET_RE = re.compile(
     r"(\\in\s*)((?:\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}|[A-Za-z][A-Za-z0-9]*))"
     r"("
     r"(?:\s*[_^](?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}|[A-Za-z0-9]))+"  # S_{i}, S^{+}
-    r"|\s*\\left\((?:(?!\\right\)).)*\\right\)"  # H \left(e\right): the set H of e
+    # H \left(e\right): the set H of e; not "r \in R (i, j) \in A", two memberships
+    r"|\s*\\left\((?:(?!\\right\)).)*\\right\)(?!\s*\\in(?![A-Za-z]))"
     r"|\s*(?:\\backslash|\\setminus|\\cap)\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,;:\n&{}])*?"
     r"(?=\s*(?:,|;|:|\}|\\tag|\\qquad|\\forall|$))"
     r")"
@@ -1477,6 +1489,8 @@ def _bare_sub_repl(m: re.Match[str], ctx: DocContext) -> str:
     name = _plain_name(base)
     if f"{name}_{suffix}" in ctx.declared:
         return m.group(0)  # a declared plain name such as Z_1 or tc_hat
+    if f"{name}_{suffix}" in ctx.bound:
+        return m.group(0)  # an index letter that carries a number or letter: r_1
     if name in ctx.shaped or suffix in ctx.bound:
         return base + "_{" + suffix + "}"
     return m.group(0)
@@ -1564,6 +1578,33 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
     return _pad(m, name + ("_{" + ", ".join(keep) + "}" if keep else ""))
 
 
+def _indexed_letter_repl(m: re.Match[str], ctx: DocContext) -> str:
+    if not ctx.has_header:
+        return m.group(0)
+    symbols = ctx.params | ctx.variables
+    return m.group(1) + binder_print.with_indexed_letters(m.group(2), symbols) + m.group(3)
+
+
+def _in_script(m: re.Match[str]) -> bool:
+    """Whether a match stands inside a TeX group of its row (a binder)."""
+    row = m.string[m.string.rfind("\n", 0, m.start()) + 1 : m.start()]
+    row = re.sub(r"\\[{}]", "", row)
+    return row.count("{") > row.count("}")
+
+
+def _chain_membership_repl(m: re.Match[str], ctx: DocContext) -> str:
+    symbols = ctx.params | ctx.variables
+    if not ctx.has_header or {_plain_name(m.group(1)), _plain_name(m.group(3))} & symbols:
+        return m.group(0)
+    return binder_print.chain_repl(m)
+
+
+def _interval_membership_repl(m: re.Match[str], ctx: DocContext) -> str:
+    if not ctx.has_header or _plain_name(m.group(1)) in ctx.params | ctx.variables:
+        return m.group(0)  # a statement about a quantity, not about an index
+    return binder_print.interval_repl(m, _in_script(m))
+
+
 #: The ordered rule table. Order matters: unicode/ascii operators are mapped
 #: to macros first, then ``*`` multiplication, then structural wrappers, then
 #: whitespace is collapsed last so spans of earlier rules stay meaningful.
@@ -1583,6 +1624,45 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
     _rule("ascii_ge", r">=", r"\ge", "ascii >= to \\ge"),
     _rule("ascii_ne", r"!=", r"\neq", "ascii != to \\neq"),
     _rule("ascii_eqeq", r"==", "=", "ascii == to ="),
+    # --- how papers print binders and tails (binder_print, ADR-0018 point 27):
+    # the same clauses in the spelling the reader knows. These run on the
+    # print itself, before any rule looks at a binder -----------------------
+    _rule(
+        "forall_words",
+        binder_print.FORALL_WORDS_RE.pattern,
+        r"\forall ",
+        '"for all", "for each" in words to \\forall',
+    ),
+    _rule(
+        "and_word",
+        binder_print.AND_RE.pattern,
+        r"\text{and}",
+        '"a n d" between two memberships to the word',
+    ),
+    _rule(
+        "script_gap",
+        binder_print.SCRIPT_GAP_RE.pattern,
+        "",
+        "blank between a symbol and its script dropped (x _{i} -> x_{i})",
+    ),
+    _rule(
+        "prime_gap",
+        binder_print.PRIME_GAP_RE.pattern,
+        binder_print.prime_gap_repl,
+        "prime set apart from its letter joined (i ' and i^{^{'}} -> i^{'})",
+    ),
+    _rule(
+        "stacked_binder",
+        binder_print.STACKED_RE.pattern,
+        binder_print.stacked_repl,
+        "two lines stacked without a bar to one line of clauses",
+    ),
+    _rule(
+        "stacked_binder_lines",
+        binder_print.STACKED_LINES_RE.pattern,
+        binder_print.stacked_lines_repl,
+        "matrix or \\substack as a binder to one line of clauses",
+    ),
     # --- multiplication: '*' between operands becomes \cdot ---------------
     # A '*' that is itself a script (x^*, q^{*}) is a label, not a product;
     # the script rules below fold it into the name (q_star).
@@ -1617,6 +1697,12 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         r"\{\s*(\\sum|\\prod|\\min|\\max|\\int|\\bigcup|\\bigcap)\s*\}",
         lambda m: m.group(2) + "_{" + m.group(1) + "}",
         "\\underset{X}{\\sum} to \\sum_{X} (canonical aggregation spelling)",
+    ),
+    _rule(
+        "braced_binder",
+        binder_print.BRACED_BINDER_RE.pattern,
+        lambda m: m.group(1) + m.group(2).strip() + m.group(3),
+        "set braces around a whole binder dropped (\\sum_{\\{i \\in I : ..\\}})",
     ),
     # An \underset whose SECOND argument is an accented base (the first is
     # the accent) is a decoration, not a big operator; collapse it to the
@@ -1757,6 +1843,43 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
             + m.group(2)
         ),
         "prime after a subscript folds into the name (x_{l}^{'} -> xp_{l})",
+    ),
+    # Binder spellings that need the names settled (Greek, accents, primes).
+    _rule(
+        "nested_tuple",
+        binder_print.NESTED_TUPLE_RE.pattern,
+        binder_print.nested_tuple_repl,
+        "pair of pairs in a membership to one tuple (((i, j), (h, k)) \\in A)",
+    ),
+    _rule(
+        "tuple_semicolon",
+        binder_print.TUPLE_SEMICOLON_RE.pattern,
+        lambda m: m.group(0).replace(";", ","),
+        "semicolon between the members of a tuple to a comma",
+    ),
+    _rule(
+        "arc_tuple",
+        binder_print.ARC_RE.pattern,
+        binder_print.arc_repl,
+        "arc written with an arrow to the pair (u \\to v \\in A -> (u, v) \\in A)",
+    ),
+    _ctx_rule(
+        "indexed_letter",
+        _ANY_ROW_RE,
+        _indexed_letter_repl,
+        "index letter bound together with its subscript is one letter (r_{1} -> r_1)",
+    ),
+    _ctx_rule(
+        "chain_membership",
+        binder_print.CHAIN_RE,
+        _chain_membership_repl,
+        "two letters of one set in order: k < s \\in S -> k < s, k, s \\in S",
+    ),
+    _ctx_rule(
+        "interval_membership",
+        binder_print.INTERVAL_RE,
+        _interval_membership_repl,
+        "membership in an interval to its two bounds (t \\in [a, b] -> a \\le t \\le b)",
     ),
     # A parenthesised single symbol is that symbol: (\bar{a})_{ik} arrives here
     # as \left(a_bar\right)_{i k} after accent_ident and becomes a_bar_{i k}.
