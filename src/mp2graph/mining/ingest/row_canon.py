@@ -2054,13 +2054,21 @@ _INDICATOR_WORDS: Final = {
 
 
 #: A script of three letters or more, set one by one: ``N^{P a t h}``.
-_SPACED_LABEL_RE = re.compile(r"(?<=[{,])\s*([A-Za-z](?:\s+[A-Za-z]){2,})\s*(?=[},])")
+_ONE_LETTER = r"(?:[A-Za-z]|\\mathit\s*\{[a-z]+\})"
+_SPACED_LABEL_RE = re.compile(rf"(?<=[{{,])\s*({_ONE_LETTER}(?:\s+{_ONE_LETTER})+)\s*(?=[}},])")
 
 
-def _joined_label(m: re.Match[str], letters: set[str]) -> str:
-    """The word a letter-spaced script spells, unless it lists index letters."""
-    run = m.group(1).split()
-    return m.group(0) if set(run) <= letters else "".join(run)
+def _joined_label(m: re.Match[str], letters: set[str], known: set[str]) -> str:
+    r"""A run of letters that fills a script of a restriction: the indices it
+    lists (``B_{j k}`` where the row uses both), or the word it spells
+    (``B^{l o}``). Left as it is where the row uses only some of the letters, or
+    where two letters it does not use are indices of the document."""
+    run = [x for x in re.split(r"\s+|\\mathit\s*\{([a-z]+)\}", m.group(1)) if x]
+    if set(run) <= letters:
+        return " , ".join(run)
+    if len(run) == 2 and (set(run) & letters or set(run) <= known or len("".join(run)) > 2):
+        return m.group(0)
+    return "".join(run)
 
 
 def _indicators(
@@ -2090,8 +2098,16 @@ def _indicators(
     new: dict[str, tuple[tuple[str, ...], str]] = {}
     new_reads: dict[str, tuple[str, ...]] = {}
     row_letters = set(rd.outer) | set(rd.usage)
+    left = re.match(r"([^=]*?)=", rd.text.split(r"\sum")[0])
+    defined = _script_letters(_lex(left.group(1))) if left else set()
+    # a symbol without indices is a value: no rule quantifies the row over it, so
+    # the factor can carry it only where every variable of the sum does
+    refs = [y.subs for m in body or [] for y in m.syms if ctx.is_var(y.name)]
+    defined = {x for x in defined if ctx.shape(x) or (refs and all(x in y for y in refs))}
     for printed, own in specs:
-        text = _SPACED_LABEL_RE.sub(lambda m: _joined_label(m, row_letters | set(fam_of)), printed)
+        text = _SPACED_LABEL_RE.sub(
+            lambda m: _joined_label(m, row_letters | set(fam_of), set(ctx.letter_family)), printed
+        )
         toks = _lex(text)
         for k, t in enumerate(toks):
             parts = t.val.split("_") if t.kind == "name" else []
@@ -2101,7 +2117,9 @@ def _indicators(
                 # S_l (S^{l} glued) under \forall l: the set
                 # depends on a letter of the row that its name has swallowed
                 raise _Refuse("a set name carries a letter of the row")
-        if any(t.val in (r"\cup", r"\bigcup") for t in toks):
+        if any(t.val in (r"\cup", r"\bigcup") for t in toks) and not (
+            own and _parts_of_one_family(toks, {fam_of[x] for x in own if x in fam_of}, ctx)
+        ):
             # the base of a union is one operand: a factor over it would drop
             # the other operand's elements
             raise _Refuse("a union is not kept as a factor")
@@ -2155,6 +2173,10 @@ def _indicators(
                     # s_{e} = s: the symbol (or set) s and the letter s;
                     # which one the restriction names the reader cannot tell
                     raise _Refuse(f"a restriction names a symbol that is also a letter: {t.val!r}")
+                elif depths[k] and t.val in defined and len(rd.usage.get(t.val, ())) == 1:
+                    # u_{h} = \sum_{g \in G_{h}}: the document knows h as a
+                    # symbol, but the row defines u for each h
+                    letters.append(t.val)
                 elif ctx.is_symbol(t.val) or t.val in ctx.indices:
                     words.append(t.val)
                 elif t.val.lower() in _CONDITION_WORDS:
@@ -2221,6 +2243,39 @@ def _indicators(
     ctx.derived.update(new)
     ctx.readings.update(new_reads)
     return out
+
+
+def _parts_of_one_family(toks: list[_Tok], ranges: set[str], ctx: RowContext) -> bool:
+    """Whether a union joins parts of one family and nothing else (``G^{a} \\cup
+    G^{b}``): every element of it is in the family the sum runs over, so a factor
+    over that family keeps the printed set. Not so for a whole family (``G \\cup
+    G^{b}``: then the part lies outside), for listed elements, for a part that is
+    a family of its own, or for a union inside another operation."""
+    depths = _depths(toks)
+    parts: list[list[int]] = [[]]
+    for k, t in enumerate(toks):
+        if t.val == r"\cup" and not depths[k]:
+            parts.append([])
+        elif not depths[k] and (
+            t.kind == "rel" or t.val in (r"\cap", r"\setminus", r"\backslash", "/", "-", "+", ",")
+        ):
+            return False
+        else:
+            parts[-1].append(k)
+    bases = set()
+    for part in parts:
+        names = [k for k in part if toks[k].kind == "name"]
+        if not names or any(toks[k].kind == "open" for k in part if k < names[0]):
+            return False
+        k = names[0]
+        name = toks[k].val
+        head = toks[k + 1 : k + 2]
+        after = toks[k + 2 : k + 3] if head and head[0].kind == "rb" else head  # \mathcal{G}_{a}
+        labelled = "_" in name or bool(after and after[0].val in ("_", "^", "("))
+        if not labelled or ("_" in name and name in ctx.indices):
+            return False
+        bases.add(name.split("_")[0])
+    return len(bases) == 1 and (len(ranges) != 1 or ranges == bases or not ranges <= {*ctx.indices})
 
 
 def _scripted(toks: list[_Tok], k: int) -> bool:

@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `\sum_{k' \in K, k' \neq k}`; it was widened to the whole set. The same holds
   for a quantifier (`j \in I \setminus \{i\}`) and for conditions behind an open
   bar (`\left| \right.`).
+- **Restrictions that were widened are kept** (`rewrite-2026.12.8`, ADR-0018
+  point 41): `\mathcal{G}^{l o}` and `\mathcal{G}_{h m}` (scripts set letter by
+  letter), a union of two parts of one family (`G^{up} \cup G^{dn}`), and a set
+  that depends on the symbol its row defines (`v_{k} = \sum_{g \in G_{k}} u_{g}`).
 
 ## [0.8.0] - 2026-12-22
 

@@ -5,6 +5,8 @@ Every row here is synthetic (invented symbols and sets), as in test_free_letters
 
 from __future__ import annotations
 
+import pytest
+
 from mp2graph.mining.ingest import IngestionResult, ingest_latex, normalize_latex
 
 _HEADER = """%@ meta id=kept family=milp schema=0.1.0
@@ -107,10 +109,11 @@ def _no_factor(r: IngestionResult) -> bool:
     return not [p for p in r.formulation.parameters if p.name.startswith("in_")]
 
 
-def test_a_union_is_not_kept() -> None:
+def test_a_union_with_the_whole_family_is_not_kept() -> None:
     # the base of a union is one operand: a factor over it would drop the other
+    # (parts of one family: point 41, below)
     r, _line = _guarded(
-        r"  & \sum_{g \in \mathcal{G}_{h} \cup \mathcal{G}_{0}} u_{g} \le T"
+        r"  & \sum_{g \in \mathcal{G} \cup \mathcal{G}_{0}} u_{g} \le T"
         r" \forall h \in \mathcal{H} \tag{r1} \\"
     )
     assert r.ok, r.failures
@@ -186,3 +189,65 @@ def test_two_bound_letters_glued_stay_two_letters() -> None:
     assert r.ok, r.failures
     (term,) = _row(r, "r1").lhs
     assert tuple(b.expr for b in term.bindings) == ("i", "p")
+
+
+def _normal(row: str, header: str = _HEADER) -> str:
+    doc = header + "\\begin{align}\n" + _OBJ + "\n  & " + row + " \\tag{r1} \\\\\n\\end{align}\n"
+    (line,) = [x for x in normalize_latex(doc, source="k")[0].splitlines() if "\\tag{r1}" in x]
+    return line.replace("\\_", "_")
+
+
+@pytest.mark.parametrize(
+    ("binder", "factor"),
+    [
+        # a word set letter by letter
+        (r"\mathcal{G}^{l o}", "{in_G_lo}_{g}"),
+        (r"\mathcal{G} \setminus \mathcal{G}^{l o}", "{in_G_minus_G_lo}_{g}"),
+        # two indices the row uses
+        (r"\mathcal{G}_{h m}", "{in_G}_{g,h,m}"),
+        # two parts of the family the sum runs over
+        (r"\mathcal{G}^{up} \cup \mathcal{G}^{dn}", "{in_G_up_cup_G_dn}_{g}"),
+        (r"G_{h} \cup G^{up}", "{in_G_cup_G_up}_{g,h}"),
+        (r"\mathcal{G}_{h} \cup \mathcal{G}_{0}", "{in_G_cup_G_0}_{g,h}"),
+    ],
+)
+def test_letters_and_parts_in_the_name_of_a_set(binder: str, factor: str) -> None:
+    header = _HEADER.replace(
+        "%@ letter h over=H :: hub\n", "%@ letter h over=H :: hub\n%@ letter m over=T0 :: m\n"
+    )
+    header = header.replace("%@ param c ", "%@ index T0 ordered=1 cyclic=0 :: steps\n%@ param c ")
+    row = rf"v_{{h}} \le \sum_{{g \in {binder}}} u_{{g}} \forall h \in \mathcal{{H}}, m \in \mathcal{{T0}}"
+    assert factor in _normal(row, header)
+
+
+@pytest.mark.parametrize(
+    "binder",
+    [
+        r"G \cup G^{up}",  # the part is no part of G
+        r"G_{h} \cup \left\{1\right\}",  # an element
+        r"G_{h} \cup H_{h}",  # another family
+    ],
+)
+def test_a_union_with_something_else_has_no_factor(binder: str) -> None:
+    row = rf"v_{{h}} \le \sum_{{g \in {binder}}} u_{{g}} \forall h \in \mathcal{{H}}"
+    assert "in_G" not in _normal(row)
+
+
+def test_a_set_depends_on_the_symbol_its_row_is_stated_for() -> None:
+    def header(shape: str) -> str:
+        kind = "scalar" if shape == "-" else "vector"
+        return _HEADER.replace(
+            "%@ letter h", f"%@ param k shape={shape} kind={kind} domain=- :: kind\n%@ letter h"
+        )
+
+    # k names a symbol k_{g} as well: the row defines v for each k
+    row = r"v_{k} = \sum_{g \in \mathcal{G}_{k}} u_{g}"
+    assert "{in_G}_{g,k}" in _normal(row, header("G"))
+    # k is a value, which no rule quantifies a row over: a label, as before ...
+    assert "{in_G_k}_{g}" in _normal(row, header("-"))
+    # ... unless every variable of the sum carries it
+    carried = r"u_{k} = \sum_{g \in \mathcal{G}_{k}} s_{g, k}"
+    assert "{in_G}_{g,k}" in _normal(carried, header("-"))
+    # it stands in the set only: a label
+    row = r"v_{h} = \sum_{g \in \mathcal{G}_{k}} u_{g} \forall h \in \mathcal{H}"
+    assert "{in_G_k}_{g}" in _normal(row, header("G"))

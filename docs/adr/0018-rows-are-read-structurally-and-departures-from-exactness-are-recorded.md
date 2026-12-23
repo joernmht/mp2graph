@@ -355,8 +355,9 @@ ratio parameter", "bind each index over its own family").
       factor would state something else than the print. The reading of every
       changed row of the lab corpus against its print (see below) turned the
       first version's misreadings into these refusals:
-      - a union (`G_{h} \cup G_{0}`): the base family is one operand, so a
-        factor over it drops the elements of the other;
+      - a union (`G \cup G_{0}`): the base family is one operand, so a factor
+        over it drops the elements of the other (two parts of one family have
+        a factor since point 41);
       - an intersection with a whole family (`G \cap G_{h}`): an operand was
         widened before the reader saw it, so the printed set is not known;
       - a base family other than the one the variable's slot declares
@@ -753,6 +754,24 @@ ratio parameter", "bind each index over its own family").
     - `\left| \right.` is a "such that" whose bar the extraction left open. The
       conditions behind it (`K \left| \right. k' \neq k`, `v > u`) are read.
 
+41. **More restrictions are kept as a factor** (`rewrite-2026.12.8`, extends
+    point 22). A sum over variables whose set has no factor is read over the
+    whole family, so it says more than its print. Three cases have one now:
+
+    - *A script set letter by letter.* `\mathcal{G}^{l o}` is the part `lo`,
+      and `\mathcal{G}_{h m}` depends on `h` and `m` where the row uses both.
+      With one letter the row uses and one it does not, nothing is decided.
+    - *A union of parts of one family.* Every element of `G^{up} \cup G^{dn}` is
+      in `G`, so the factor over `G` is exact. A union with the whole family,
+      with listed elements or with another family still has none: its elements
+      may lie outside the family the sum runs over.
+    - *A letter the document knows as a symbol.* In `v_{k} = \sum_{g \in G_{k}}
+      u_{g}` the row defines `v` for each `k`, so the factor has the index `k`.
+      Before, `k` became a word of its name (`in_G_k`), the same set for every
+      `k`. Where the letter stands in the set only, it stays a label; so does
+      a symbol without indices, unless every variable of the sum carries it (no
+      rule quantifies a row over a value, and the row would be lost).
+
 **Measured on the lab corpus (2026-12-22).** With points 24 to 31 frozen
 (`rewrite-2026.12.5`) and the lab's declaration rules, 3,485 of 6,284 candidate
 rows are canonical (55.5 %), against 2,925 (46.5 %) with `rewrite-2026.12.4`. The
@@ -767,7 +786,7 @@ their print (95 % interval 2 to 9 %).
 
 ## Consequences
 
-- Rule table `rewrite-2026.12.7` (80 rules: points 39 and 40; `2026.12.6` had 79, points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.8` (80 rules: points 39 to 41, `2026.12.7` without 41; `2026.12.6` had 79, points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.
