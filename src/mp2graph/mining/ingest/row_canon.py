@@ -2602,6 +2602,8 @@ def _membership_letters(binder: str, *, ranges: bool = False) -> set[str]:
     return out
 
 
+#: ``\\left| \\right.``: a "such that" that the extraction wrote as an open bar.
+_LONE_BAR_RE: Final = re.compile(r"\\left\s*(?:\||\\vert(?![A-Za-z]))\s*\\right\s*\.")
 _BINDER_CLAUSE_RE: Final = re.compile(
     r"[,;:|]|\\(?:mid|colon|land|wedge)(?![A-Za-z])"
     r"|\\(?:text|textrm|mathrm)\s*\{\s*and\s*\}|(?<![\\A-Za-z0-9_])and(?![A-Za-z0-9_])"
@@ -2635,6 +2637,7 @@ def _sum_restrictions(
     families = dict(pairs)
     # a spelled-out letter (\mathit{tau}) is a letter like any other
     binder = _MATHIT_RE.sub(lambda m: m.group(1).replace("\\_", "_"), binder)
+    binder = _LONE_BAR_RE.sub(r"\\mid ", binder)
     if upper is not None:
         upper = _MATHIT_RE.sub(lambda m: m.group(1).replace("\\_", "_"), upper)
 

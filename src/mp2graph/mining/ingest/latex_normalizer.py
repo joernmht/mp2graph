@@ -720,6 +720,115 @@ def _indices_of_run(run: str, ctx: DocContext, row: _Row, *, by_name: bool) -> b
     return all(ch in ctx.bound or ch in row.lone or (named and ch in ctx.families) for ch in run)
 
 
+def _primed_run(word: str, row: _Row) -> list[str] | None:
+    """``jjp`` is ``j, j^{'}`` and ``qkkp`` is ``q, k, k^{'}`` where the row
+    binds each of them: a letter next to its primed form is no word."""
+    if "p" not in word[2:]:
+        return None
+    bound = binder_letters(row.text)
+    run: list[str] = []
+    i = 0
+    while i < len(word):
+        size = 2 if word[i : i + 2] in bound and word[i + 1 : i + 2] == "p" else 1
+        run.append(word[i : i + size])
+        i += size
+    paired = any(len(x) == 2 and x[0] in run for x in run)
+    return run if paired and set(run) <= bound and len(set(run)) == len(run) else None
+
+
+@lru_cache(maxsize=512)
+def _doubled_runs(row: str) -> frozenset[str]:
+    """Runs of letters that are a word because an index would stand twice on one
+    symbol: ``G_{i, n}^{in}``, or ``A_{p, q}^{pz}`` in a row that binds ``p`` and
+    not ``z``. In ``b_{q}^{pz}`` beside it ``pz`` is the same word."""
+    bound = binder_letters(row)
+    words: set[str] = set()
+    for m in _SUP_RULE_RE.finditer(row):
+        below = _slot_letters(m.group(2)) | _slot_letters(m.group(4))
+        for q in _split_top_commas(m.group(3)):
+            w = _piece_word(q)
+            if w is None or not w.isalpha() or re.fullmatch(r"[A-Za-z]p*", w):
+                continue  # kp is k^{'}
+            if w in bound or spells_greek(w):
+                continue  # an index of its own
+            twice = below & set(w) & bound
+            if set(w) <= below or (twice and not set(w) <= bound):
+                words.add(w)
+    return frozenset(words)
+
+
+#: A letter that stands alone: no command, no part of a name, no scripted symbol.
+_LONE_TOKEN_RE = re.compile(r"(?<![\\A-Za-z0-9_])[A-Za-z](?![A-Za-z0-9_^])")
+#: A run of two letters or more in a script slot, glued or letter by letter.
+_LETTER_RUN_RE = re.compile(
+    r"(?<=[{,])\s*(?:\\mathit\{\s*)?([A-Za-z]{2,5}|[A-Za-z](?:\s+[A-Za-z]){1,4})\s*\}?\s*(?=[,}])"
+)
+
+
+@lru_cache(maxsize=512)
+def _placed_letters(row: str) -> frozenset[str]:
+    """The letters a row uses outside its binders: alone in a script or as a
+    value, in a run of letters that the row binds one by one, or on the set of
+    a binder."""
+    bound = binder_letters(row)
+    start, tail = _row_algebra_span(row, 0)
+    algebra, clauses = (row[start:tail], row[tail:]) if tail > start else (row, "")
+    clauses += " ".join(m.group(1) for m in _BIGOP_SUB_RE.finditer(algebra))
+    algebra = _BOUND_IN_RE.sub(" ", _BOUND_TUPLE_RE.sub(" ", _BIGOP_SUB_RE.sub(" ", algebra)))
+    sets = " , ".join("{" + m.group(2) + "}" for m in _SCRIPT_GROUP_RE.finditer(clauses))
+    text = f"{algebra} , {sets}"
+    placed: set[str] = set()
+    for m in _LETTER_RUN_RE.finditer(text):
+        run = "".join(m.group(1).split())
+        if set(run) <= bound:
+            placed.update(run)
+    placed.update(_LONE_TOKEN_RE.findall(_LETTER_RUN_RE.sub(" ", text)))
+    return frozenset(placed)
+
+
+def _hidden_indices(
+    run: str, base: str, ctx: DocContext, row: _Row
+) -> tuple[str, list[str]] | None:
+    r"""``(label, indices)`` of a run of letters that hides an index: the row
+    binds a letter of the run and uses it nowhere else, as in
+    ``\sum_{j} p_{ij} = 1``. A binder binds something, so the run is no word.
+
+    Its capitals are a label (``B_{Qjk}``: a kind ``Q`` of ``j, k``), its
+    small letters indices. One small letter may be unknown to the paper: it is
+    an index the row leaves free, or a label where the row prints the symbol
+    with another letter in the same place (``v_{gj}`` next to ``v_{hj}``).
+    Two unknown small letters or a letter that repeats make a word."""
+    if not re.fullmatch(r"[A-Za-z]{2,6}", run) or run.lower() in SCRIPT_LABELS:
+        return None
+    if spells_greek(run) or len(set(run)) < len(run):
+        return None
+    in_row = binder_letters(row.text)
+    if run in in_row or re.search(rf"(?<![A-Za-z]){' '.join(run)}\s*\\in(?![A-Za-z])", row.text):
+        return None  # one index with a name of two letters
+    if not {b for b in in_row if len(b) == 1 and b in run} - _placed_letters(row.text):
+        return None
+    known = in_row | ctx.bound
+    unknown = [ch for ch in run if ch not in known]
+    small = [ch for ch in unknown if ch.islower()]
+    if len(small) > 1 or (small and len(unknown) > 1):
+        return None
+    label = [ch for ch in unknown if ch.isupper()]
+    if small:
+        spelled = r"\s*".join("([a-z])" if ch == small[0] else ch for ch in run)
+        twin = re.compile(
+            rf"(?<![A-Za-z0-9_]){re.escape(base)}_\{{\s*(?:\\mathit\{{)?{spelled}\s*[,}}]"
+        )
+        if set(twin.findall(row.text)) - {small[0]}:
+            label = small
+    return "".join(label), [ch for ch in run if ch not in label]
+
+
+def _slot_letters(script: str | None) -> set[str]:
+    """The letters that stand alone between the commas of a script."""
+    pieces = (q.strip() for q in _split_top_commas(script or ""))
+    return {q for q in pieces if re.fullmatch(r"[A-Za-z]", q)}
+
+
 #: A word of three letters or more set as text: no run of index letters.
 _TEXT_WORD_RE = re.compile(r"\\(?:text|textrm|mathrm)\s*\{\s*([A-Za-z]{3,})\s*\}")
 
@@ -745,6 +854,8 @@ def _index_pieces(
     glued = w is not None and re.fullmatch(r"[A-Za-z]{2,}", w) is not None
     if w is not None and glued and spells_greek(w):
         return None
+    if w is not None and (run := _primed_run(w, row)) is not None:
+        return run
     if w is not None and glued and _indices_of_run(w, ctx, row, by_name=by_name):
         # Glued single-letter indices (x_{ij} with i and j bound): the
         # dominant hand-written spelling. A word is a label only when at
@@ -1655,6 +1766,37 @@ def _in_case_condition(text: str, lo: int, pos: int) -> bool:
     return depth > 0 and group % 2 == 0
 
 
+_LETTER = r"(?:\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
+#: ``k' \in K \setminus \{k\}``: a membership without some elements.
+_EXCLUDED_RE = re.compile(
+    rf"(?<![\\\w])({_LETTER})(\s*\\in\s*)"
+    r"((?:\\mathcal\{[^{}]*\}|\\mathit\{[^{}]*\}|[A-Za-z]\w*)"
+    r"(?:\s*[_^]\s*(?:\{(?:[^{}]|\{[^{}]*\})*\}|[A-Za-z0-9](?!\w)))*)"
+    r"\s*\\(?:backslash|setminus)(?![A-Za-z])\s*(?:\\left\s*)?\\\{"
+    rf"(\s*{_LETTER}(?:\s*,\s*{_LETTER})*\s*)(?:\\right\s*)?\\\}}"
+    r"(?=\s*(?:[,;:}&|.]|\\(?:tag|q?quad|forall|text|right|end)(?![A-Za-z])|$))"
+)
+#: a lone letter in front of a membership: ``i , j \in N``.
+_LISTED_BEFORE_RE = re.compile(rf"(?:^|[{{,;:]|\\forall(?![A-Za-z]))\s*{_LETTER}\s*,\s*$")
+
+
+def _excluded_element_repl(m: re.Match[str], ctx: DocContext) -> str:
+    r"""``k' \in K \setminus \{k\}`` is ``k' \in K, k' \neq k`` where the row
+    binds ``k``. An element the row does not bind (a depot ``o``, the first
+    station) is no index: such a set stays a restriction."""
+    if not ctx.has_header or _LISTED_BEFORE_RE.search(m.string, 0, m.start()):
+        return m.group(0)
+    row = _row_of(m).text
+    letter = _plain_name(m.group(1))
+    out = [_plain_name(x) for x in _split_top_commas(m.group(4))]
+    known = binder_letters(row)
+    symbols = ctx.params | ctx.variables
+    if letter in out or any(x not in known or x in symbols for x in out):
+        return m.group(0)
+    apart = "".join(rf", {m.group(1)} \neq {x.strip()}" for x in _split_top_commas(m.group(4)))
+    return m.group(1) + m.group(2) + m.group(3) + apart
+
+
 _LEADING_LETTER_RE = re.compile(r"(\\mathit\{[^{}]*\}|[A-Za-z]\w*)\s*$")
 _LEADING_NAME_RE = re.compile(r"\s*(\\mathit\{[^{}]*\}|[A-Za-z]\w*)")
 _WRAPPED_SET_RE = re.compile(r"\\(?:mathcal|mathit)\{([^{}]*)\}")
@@ -1904,6 +2046,28 @@ def _bare_sup_repl(m: re.Match[str], ctx: DocContext) -> str:
     return m.group(1) + "^{" + m.group(2) + "}"
 
 
+_WHOLE_SCRIPT_RE = re.compile(r"[_^]\s*\{(?:[^{}]|\{[^{}]*\})*\}")
+
+
+def _word_stands(letter: str, base: str, labels: list[str], ctx: DocContext, row: _Row) -> bool:
+    r"""Whether the document prints a word behind these labels of the symbol
+    (``L^{max, lo}``): the letter in ``L^{max, m}`` is then a label as well,
+    although the document has an index ``m``. Not so where the row says
+    something about the letter (``m = lo``): the words are its values."""
+    if not labels or re.search(
+        rf"(?<![A-Za-z0-9_\\]){re.escape(letter)}(?![A-Za-z0-9_])",
+        _WHOLE_SCRIPT_RE.sub(" ", row.text),
+    ):
+        return False
+    head = "_".join([_plain_name(base), *labels]) + "_"
+    return any(
+        name.startswith(head)
+        and re.fullmatch(r"[A-Za-z]{2,}", name[len(head) :])
+        and not spells_greek(name[len(head) :])  # u_max_gamma: a letter as well
+        for name in ctx.declared
+    )
+
+
 def _superscript_repl(
     m: re.Match[str], ctx: DocContext, *, want: str, row: _Row | None = None
 ) -> str:
@@ -1931,7 +2095,13 @@ def _superscript_repl(
         return unchanged  # two subscripts: not a plain scripted symbol
     sub = sub_a if sub_a is not None else sub_b
     pieces = _split_top_commas(sup)
-    idx = [_index_pieces(q, ctx, row) for q in pieces]
+    labels = [_piece_word(q) for q in pieces]
+    # G_{i, k}^{in} is what goes in, not i and n
+    below, doubled = _slot_letters(sub), _doubled_runs(row.text)
+    idx = [
+        None if lb in doubled else _index_pieces(q, ctx, row)
+        for q, lb in zip(pieces, labels, strict=True)
+    ]
     if all(ip is not None for ip in idx):
         if want != "index":
             return unchanged
@@ -1939,14 +2109,30 @@ def _superscript_repl(
         for ip in idx:
             new_sub.extend(ip or [])
         return _pad(m, base + "_{" + ", ".join(new_sub) + "}")
-    labels = [_piece_word(q) for q in pieces]
-    if all(lb is not None for lb in labels):
-        if want != "label":
-            return unchanged
-        name = _plain_name(base) + "_" + "_".join(lb or "" for lb in labels)
-        tail = "_{" + sub.strip() + "}" if sub and sub.strip() else ""
-        return _pad(m, name + tail)
-    return unchanged
+    if want != "label" or any(lb is None for lb in labels):
+        return unchanged
+    # ``u_{i}^{m, z}`` with an index m next to a label z: the index joins the
+    # subscript and the label the name. A run counts as indices only where the
+    # row binds its letters: m o x is a word next to a number.
+    in_row = binder_letters(row.text)
+    words: list[str] = []
+    slots = [sub.strip()] if sub and sub.strip() else []
+    for q, lb, ip in zip(pieces, labels, idx, strict=True):
+        if ip and (
+            set(ip) <= in_row or (len(ip) == 1 and not _word_stands(ip[0], base, words, ctx, row))
+        ):
+            slots.extend(ip)
+            continue
+        apart = None
+        if lb and lb == "".join(re.findall(r"[A-Za-z]+", _WRAP_RE.sub(r"\1", q))):
+            apart = _hidden_indices(lb, base, ctx, row)
+        if apart is not None and not below & set(apart[1]):
+            slots.extend(apart[1])
+            words.extend([apart[0]] if apart[0] else [])
+        else:
+            words.append(lb or "")
+    name = "_".join([_plain_name(base), *words]) if words else base
+    return _pad(m, name + ("_{" + ", ".join(slots) + "}" if slots else ""))
 
 
 def _superscript_index_repl(m: re.Match[str], ctx: DocContext) -> str:
@@ -2026,6 +2212,12 @@ def _label_subscript_repl(m: re.Match[str], ctx: DocContext) -> str:
             continue
         if len(w) == 1:
             keep.append(qs)  # a lone letter is an index by convention
+            continue
+        apart = None if qs in ("+", "-") else _hidden_indices(w, base, ctx, row)
+        if apart is not None and not _slot_letters(sub) & set(apart[1]):
+            keep.extend(apart[1])
+            labels.extend([apart[0]] if apart[0] else [])
+            expanded = True
             continue
         labels.append(w)
     if not labels:
@@ -2436,6 +2628,13 @@ REWRITE_RULES: tuple[RewriteRule, ...] = (
         _TEXT_SYMBOL_RE,
         _text_symbol_repl,
         "\\text{u} that names a declared or bound symbol is the identifier u",
+    ),
+    _ctx_rule(
+        "excluded_element",
+        _EXCLUDED_RE,
+        _excluded_element_repl,
+        "a set without an index of the row is the set and a relation "
+        "(k' \\in K \\setminus \\{k\\} -> k' \\in K, k' \\neq k)",
     ),
     # A binder or quantifier over a RESTRICTED set (S_{i}: the stations of
     # train i; \mathcal{E}^{+}) is widened to its base family. The canonical

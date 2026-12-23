@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **An index no longer ends up in the name of a symbol** (rule set
+  `rewrite-2026.12.7`, ADR-0018 point 39). `u_{i}^{m, z}` with an index `m` and a
+  label `z` is `u_z_{i, m}` (it was `u_m_z_{i}`: the row then said the same
+  thing for every `m`), `a_{jj'}` has two indices, `B_{Qjk}` next to a sum over
+  `j` is `B_Q_{j, k}`, and `G_{i, n}^{in}` is a label again.
+- **A sum keeps the element it leaves out** (ADR-0018 point 40, new rule
+  `excluded_element`). `\sum_{k' \in K \setminus \{k\}}` is read as
+  `\sum_{k' \in K, k' \neq k}`; it was widened to the whole set. The same holds
+  for a quantifier (`j \in I \setminus \{i\}`) and for conditions behind an open
+  bar (`\left| \right.`).
+
 ## [0.8.0] - 2026-12-22
 
 ### Changed

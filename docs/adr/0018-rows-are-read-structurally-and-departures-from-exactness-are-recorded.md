@@ -711,6 +711,48 @@ ratio parameter", "bind each index over its own family").
     - The name of a Greek letter is not split into index letters: `e_{n}^{\mu}`
       has one index and a label, also in a document with the letters `m` and `u`.
 
+39. **An index that a row binds never ends up in the name of a symbol**
+    (`rewrite-2026.12.7`, extends points 5 and 32). A name with an index in it
+    states the row once for all values of the index. The rows it happened in
+    read as canonical and looked sound: nothing refused them.
+
+    - *An index next to a label in one script* (`u_{i}^{m, z}` for all `m`): the
+      index joins the subscript (`u_z_{i, m}`) and the label the name. Before,
+      a script with one label in it was a label as a whole (`u_m_z`). A run of
+      letters counts as indices here only where the row binds each of them:
+      next to a number, `m o x` is a word.
+    - *A letter and its primed form* (`a_{jj'}`) are two indices where the row
+      binds both, and so is every letter of a run that holds such a pair.
+    - *A binder binds something.* Where the row binds a letter and uses it
+      nowhere but inside a run (`\sum_{j} p_{ij} = 1`), the run is no word. Its
+      capitals are a label (`B_{Qjk}` is `B_Q_{j, k}`), its small letters
+      indices. One small letter may be unknown to the document: an index the
+      row leaves free, or a label where the row prints the same symbol with
+      another letter in that place (`v_{gj}` next to `v_{hj}`). With two
+      unknown small letters, or a letter that repeats, the run stays a word.
+    - *No index stands twice on one symbol.* `G_{i, n}^{in}` is what goes in, not
+      `G` at `i, n, i, n`. The same holds where the row binds the letter below
+      and not the rest of the run (`A_{p, q}^{pz}`), and then for the same run on
+      every symbol of the row.
+    - *Where a symbol carries words, a letter is a label.* `L^{max, m}` in a
+      document that prints `L^{max, lo}` has a label `m`, although the document
+      has an index `m`. Not so where the row binds the letter or states
+      something about it (`m = lo`): then the words are its values.
+
+40. **A set without an index of the row is the set and a relation.**
+    `k' \in K \setminus \{k\}` is `k' \in K, k' \neq k` where the row binds
+    `k`, in a sum and in a quantifier. The canonical model states that exactly.
+    Before, the set was widened to `K`: the sum counted the element it leaves
+    out, and `\forall i \in I, j \in I \setminus \{i\}` stated the row for
+    `i = j` as well.
+
+    - An element that no quantifier binds (a depot `o`, the first station) is
+      no index. Such a set stays a restriction, stated as a 0/1 factor in a sum.
+    - After a list (`i, j \in N \setminus \{k\}`) the exception belongs to both
+      letters; such a binder is left as it was.
+    - `\left| \right.` is a "such that" whose bar the extraction left open. The
+      conditions behind it (`K \left| \right. k' \neq k`, `v > u`) are read.
+
 **Measured on the lab corpus (2026-12-22).** With points 24 to 31 frozen
 (`rewrite-2026.12.5`) and the lab's declaration rules, 3,485 of 6,284 candidate
 rows are canonical (55.5 %), against 2,925 (46.5 %) with `rewrite-2026.12.4`. The
@@ -725,7 +767,7 @@ their print (95 % interval 2 to 9 %).
 
 ## Consequences
 
-- Rule table `rewrite-2026.12.6` (79 rules: points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
+- Rule table `rewrite-2026.12.7` (80 rules: points 39 and 40; `2026.12.6` had 79, points 24 to 38; `2026.12.5` had 76, points 24 to 31; `2026.12.4` had 56 with two readings changed, points 22 and 23; `2026.12.3` had 56, `2026.12.2` had 55, `2026.11.3` had 54, `2026.11.0` had 52). On the lab corpus the rows that
   parse with their header rose from 9 % to 37 % with the lab's deterministic
   declarations (lab ADR-0026); the reader alone accounts for the first step,
   9 % to 18 %.
